@@ -15,7 +15,12 @@ local function ReadEquipment(equipment)
         local id = type(item) == "table" and tonumber(item.id)
         if slotId and id and id > 0 then
             local enchant = tonumber(item.enchant)
-            items[slotId] = { id = id, enchant = (enchant and enchant > 0) and enchant or nil }
+            local gems = {}
+            for _, gem in pairs(type(item.gems) == "table" and item.gems or {}) do
+                if tonumber(gem) and tonumber(gem) > 0 then table.insert(gems, tonumber(gem)) end
+            end
+            items[slotId] = { id = id, enchant = (enchant and enchant > 0) and enchant or nil,
+                gems = #gems > 0 and gems or nil }
             count = count + 1
         end
     end

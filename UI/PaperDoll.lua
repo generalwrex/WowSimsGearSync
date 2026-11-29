@@ -1,5 +1,6 @@
 -- Paper doll: slots around a model like the character window. Each slot shows where the item is:
--- quality border = you're wearing it, bag mark = in your bags, red and gray = not in your bags.
+-- quality border = you're wearing it, bag mark = in your bags (blue: in your bank),
+-- red and gray = you don't have it.
 
 local _, ns = ...
 local L = ns.L
@@ -18,7 +19,8 @@ local bottomSlots = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
 local STATUS = {
     equipped = { L["You're wearing this"], 0.12, 1, 0 },
     bags = { L["In your bags"], 1, 0.82, 0 },
-    missing = { L["Not in your bags"], 1, 0.3, 0.3 },
+    bank = { L["In your bank"], 0.4, 0.7, 1 },
+    missing = { L["You don't have this"], 1, 0.3, 0.3 },
 }
 
 local function SlotInfo(slotName)
@@ -145,7 +147,8 @@ function ns.CreateDoll(parent)
                 else
                     slot.border:Hide()
                 end
-                slot.bag:SetShown(row.where == "bags")
+                slot.bag:SetShown(row.where == "bags" or row.where == "bank")
+                if row.where == "bank" then slot.bag:SetVertexColor(0.4, 0.7, 1) else slot.bag:SetVertexColor(1, 1, 1) end
             else
                 slot.hyperlink, slot.fullLink, slot.where = nil, nil, nil
                 slot.icon:SetTexture(slot.emptyTexture)

@@ -1,9 +1,9 @@
 -- Gear sets per character, and equipping them.
 --
--- WowSimsGearDB.sets["First Surname-Realm"][setName] = {
+-- WowSimsGearSyncDB.sets["First Surname-Realm"][setName] = {
 --     saved = time(),
 --     source = "worn"|"sim",                          -- what it was saved from
---     items = { [slotId] = { id, enchant, link } },   -- link only when the item was in the game
+--     items = { [slotId] = { id, enchant, gems, link } }, -- link only when the item was in the game
 -- }
 
 local _, ns = ...
@@ -45,7 +45,8 @@ function Sets.SaveWorn(name)
     for _, slotId in ipairs(ns.SLOTS) do
         local link = GetInventoryItemLink("player", slotId)
         if link then
-            items[slotId] = { id = ns.ItemId(link), enchant = ns.EnchantId(link), link = link }
+            local enchant, gems = ns.LinkParts(link)
+            items[slotId] = { id = ns.ItemId(link), enchant = enchant, gems = #gems > 0 and gems or nil, link = link }
             count = count + 1
         end
     end
@@ -63,7 +64,8 @@ function Sets.SaveItems(name, items, source)
     if not name then return nil end
     local copy, count = {}, 0
     for slotId, item in pairs(items) do
-        copy[slotId] = { id = item.id, enchant = item.enchant, link = item.link }
+        local gems = item.gems and { unpack(item.gems) } or nil
+        copy[slotId] = { id = item.id, enchant = item.enchant, gems = gems, link = item.link }
         count = count + 1
     end
     local replaced = Sets.All()[name] ~= nil
@@ -105,23 +107,33 @@ local running -- the equip in progress, so a second click doesn't start another
 ---Equip the found rows one item at a time, out of combat only. Rows come from ns.MatchItems.
 ---@param rows table[]
 ---@param label string shown in the messages
-function Sets.EquipRows(rows, label)
+---@param onDone function|nil runs once the set is on (also when it already was)
+function Sets.EquipRows(rows, label, onDone)
     if InCombatLockdown() then
         ns.Print(L["You can't change gear in combat."], true)
         return
     end
     if running then return end
 
-    local queue, missing = {}, {}
+    local queue, missing, inBank = {}, {}, 0
     for _, row in ipairs(rows) do
+        if row.where == "bank" then inBank = inBank + 1 end
         if row.where == "bags" or (row.where == "equipped" and GetInventoryItemLink("player", row.slotId) ~= row.link) then
             table.insert(queue, row)
         elseif row.where == "missing" then
             table.insert(missing, row.link or ("item:" .. row.id))
         end
     end
+    if inBank > 0 then
+        ns.Print(L["%d item(s) are in your bank. Take them out to equip them."]:format(inBank), true)
+    end
     if #queue == 0 then
-        if #missing > 0 then
+        if onDone then
+            -- Nothing to swap: carry on with what's worn (e.g. Sim it exports it).
+            ns.Safely("after equip", onDone)
+        elseif inBank > 0 then
+            return
+        elseif #missing > 0 then
             ns.Print(L["Nothing to equip for \"%s\": the rest isn't in your bags."]:format(label), true)
         else
             ns.Print(L["You're already wearing \"%s\"."]:format(label))
@@ -131,17 +143,18 @@ function Sets.EquipRows(rows, label)
 
     running = true
     local used = {}
-    local function Finish(message)
+    local function Finish(message, completed)
         running = false
         ns.Print(message, true)
         if ns.RefreshWindow then ns.RefreshWindow() end
+        if completed and onDone then ns.Safely("after equip", onDone) end
     end
     local function Step(index)
         if index > #queue then
             if #missing > 0 then
-                Finish(L["Equipped \"%s\". Not in your bags: %d item(s)."]:format(label, #missing))
+                Finish(L["Equipped \"%s\". Not in your bags: %d item(s)."]:format(label, #missing), true)
             else
-                Finish(L["Equipped \"%s\"."]:format(label))
+                Finish(L["Equipped \"%s\"."]:format(label), true)
             end
             return
         end
@@ -181,6 +194,6 @@ function Sets.EquipRows(rows, label)
     Step(1)
 end
 
-function Sets.Equip(name)
-    if Sets.All()[name] then Sets.EquipRows(Sets.Rows(name), name) end
+function Sets.Equip(name, onDone)
+    if Sets.All()[name] then Sets.EquipRows(Sets.Rows(name), name, onDone) end
 end

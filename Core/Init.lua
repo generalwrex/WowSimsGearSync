@@ -1,4 +1,4 @@
--- WowSims Gear: gear sets and gear planned on wowsims.com, in the game.
+-- WoWSims Gear Sync: gear sets and gear planned on wowsims.com, in the game.
 -- Working out upgrades is the site's job; this addon only saves, shows and equips gear.
 --
 -- Every file starts with `local ADDON, ns = ...` and shares things through ns.
@@ -14,6 +14,8 @@ local L = ns.L
 local DEFAULTS = {
     charButton = true,  -- button on the character window
     chat = true,        -- chat messages after saving and equipping
+    bankMemory = true,  -- remember the bank, so "in your bank" shows when it's closed
+    chatLinks = true,   -- [WowSims: set] links in chat can be clicked
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
@@ -21,7 +23,7 @@ local DEFAULTS = {
 ---@param always boolean|nil
 function ns.Print(message, always)
     if not always and ns.db and not ns.db.chat then return end
-    DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00WowSims Gear|r: " .. message)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00WoWSims Gear Sync|r: " .. message)
 end
 
 ---Run fn, keeping the last errors in the saved variables instead of breaking the caller.
@@ -35,7 +37,7 @@ function ns.Safely(label, fn, ...)
             table.insert(errors, ("%s: %s"):format(label, tostring(err)))
             while #errors > 20 do table.remove(errors, 1) end
         end
-        ns.Print(L["Something went wrong (%s). /wsgear errors shows it."]:format(label), true)
+        ns.Print(L["Something went wrong (%s). /wsgs errors shows it."]:format(label), true)
     end
     return ok
 end
@@ -64,6 +66,8 @@ events:SetScript("OnEvent", function(_, event, ...)
 end)
 
 function ns.On(event, fn)
+    -- Events this client doesn't have are skipped (registering them would error).
+    if C_EventUtils and C_EventUtils.IsEventValid and not C_EventUtils.IsEventValid(event) then return end
     if not handlers[event] then
         handlers[event] = {}
         events:RegisterEvent(event)
@@ -77,13 +81,14 @@ function ns.OnReady(fn) table.insert(readyFns, fn) end
 
 ns.On("ADDON_LOADED", function(_, name)
     if name ~= ADDON then return end
-    local db = _G.WowSimsGearDB
+    local db = _G.WowSimsGearSyncDB
     if type(db) ~= "table" then db = {} end
-    _G.WowSimsGearDB = db
+    _G.WowSimsGearSyncDB = db
     for key, value in pairs(DEFAULTS) do
         if db[key] == nil then db[key] = value end
     end
     ns.Table(db, "sets")
+    ns.Table(db, "bank")
     ns.Table(db, "errors")
     ns.db = db
     for _, fn in ipairs(readyFns) do ns.Safely("ready", fn) end

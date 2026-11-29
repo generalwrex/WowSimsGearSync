@@ -1,6 +1,7 @@
--- Equipment slots, item helpers, and finding items on the character and in the bags.
+-- Equipment slots, item helpers, and finding items on the character, in the bags and in the bank.
 
 local _, ns = ...
+local L = ns.L
 
 -- The sim's item order (EquipmentSpec.items): 1 = head ... 17 = ranged.
 ns.SLOTS = {
@@ -16,6 +17,16 @@ ns.PAIRED = {
     [INVSLOT_MAINHAND] = INVSLOT_OFFHAND, [INVSLOT_OFFHAND] = INVSLOT_MAINHAND,
 }
 
+local SLOT_NAMES = {
+    [INVSLOT_HEAD] = L["Head"], [INVSLOT_NECK] = L["Neck"], [INVSLOT_SHOULDER] = L["Shoulder"],
+    [INVSLOT_BACK] = L["Back"], [INVSLOT_CHEST] = L["Chest"], [INVSLOT_WRIST] = L["Wrist"],
+    [INVSLOT_HAND] = L["Hands"], [INVSLOT_WAIST] = L["Waist"], [INVSLOT_LEGS] = L["Legs"],
+    [INVSLOT_FEET] = L["Feet"], [INVSLOT_FINGER1] = L["Ring"], [INVSLOT_FINGER2] = L["Ring"],
+    [INVSLOT_TRINKET1] = L["Trinket"], [INVSLOT_TRINKET2] = L["Trinket"],
+    [INVSLOT_MAINHAND] = L["Main Hand"], [INVSLOT_OFFHAND] = L["Off Hand"], [INVSLOT_RANGED] = L["Ranged"],
+}
+function ns.SlotName(slotId) return SLOT_NAMES[slotId] or "" end
+
 ---Item ID of a link, "item:123" string or number.
 ---@return integer|nil
 function ns.ItemId(item)
@@ -24,11 +35,23 @@ function ns.ItemId(item)
     return tonumber(item:match("item:(%-?%d+)"))
 end
 
----Enchant ID in a link, nil when there's none.
-function ns.EnchantId(link)
-    local enchant = type(link) == "string" and tonumber(link:match("item:%-?%d+:(%-?%d*)") or "")
-    return (enchant and enchant > 0) and enchant or nil
+---Enchant ID and gem item IDs in a link.
+---@return integer|nil enchant
+---@return integer[] gems
+function ns.LinkParts(link)
+    local itemString = type(link) == "string" and link:match("item:([%-%d:]*)")
+    if not itemString then return nil, {} end
+    local parts = { strsplit(":", itemString) }
+    local gems = {}
+    for i = 3, 6 do
+        local gem = tonumber(parts[i] or "")
+        if gem and gem > 0 then table.insert(gems, gem) end
+    end
+    local enchant = tonumber(parts[2] or "")
+    return (enchant and enchant > 0) and enchant or nil, gems
 end
+
+function ns.EnchantId(link) return (ns.LinkParts(link)) end
 
 ---Icon of an item ID (question mark while unknown).
 function ns.ItemIcon(id)
@@ -47,6 +70,15 @@ function ns.QualityColor(id)
     return quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality] or nil
 end
 
+---Whether an item goes in an equipment slot.
+function ns.CanWear(item)
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not getInstant then return true end
+    local _, _, _, equipLoc = getInstant(item)
+    return equipLoc ~= nil and equipLoc ~= "" and equipLoc ~= "INVTYPE_NON_EQUIP_IGNORE"
+        and equipLoc ~= "INVTYPE_BAG" and equipLoc ~= "INVTYPE_QUIVER" and equipLoc ~= "INVTYPE_AMMO"
+end
+
 ---Every item link in the bags (not the bank, not the keyring): { key = "bag:slot", bag, slot, link }.
 function ns.BagItems()
     local list = {}
@@ -59,22 +91,98 @@ function ns.BagItems()
     return list
 end
 
----Where each wanted item is: worn, in the bags, or missing.
----@param wanted table<integer, table> slotId -> { id, enchant, link }
----@return table[] rows { slotId, id, enchant, where = "equipped"|"bags"|"missing", link }
+-- Bank ---------------------------------------------------------------------------------------------
+
+ns.bankOpen = false
+
+---The bank's containers on this client: the character bank tabs and the account tabs.
+---Never the keyring (-1), which Forever's client still has.
+function ns.BankContainers()
+    local ids = {}
+    local index = Enum and Enum.BagIndex
+    if not index then return ids end
+    for i = 1, 9 do
+        if index["CharacterBankTab_" .. i] then table.insert(ids, index["CharacterBankTab_" .. i]) end
+    end
+    for i = 1, 9 do
+        if index["AccountBankTab_" .. i] then table.insert(ids, index["AccountBankTab_" .. i]) end
+    end
+    return ids
+end
+
+---Read the open bank's wearable items into this character's snapshot.
+local function SnapshotBank()
+    if not ns.bankOpen then return end
+    local links = {}
+    for _, bag in ipairs(ns.BankContainers()) do
+        local ok, size = pcall(C_Container.GetContainerNumSlots, bag)
+        for slot = 1, (ok and tonumber(size)) or 0 do
+            local link = C_Container.GetContainerItemLink(bag, slot)
+            if link and ns.CanWear(link) then table.insert(links, link) end
+        end
+    end
+    ns.db.bank[ns.CharacterKey()] = { at = time(), links = links }
+end
+
+---Wearable items in the bank: live while it's open, otherwise from the last visit (setting).
+---@return table[] list { key, link }
+function ns.BankItems()
+    if ns.bankOpen then SnapshotBank() end
+    local snapshot = ns.db.bank[ns.CharacterKey()]
+    local list = {}
+    if snapshot and (ns.bankOpen or ns.db.bankMemory) then
+        for i, link in ipairs(snapshot.links or {}) do table.insert(list, { key = "bank" .. i, link = link }) end
+    end
+    return list
+end
+
+local function BankOpened()
+    ns.bankOpen = true
+    SnapshotBank()
+    if ns.RefreshWindow then ns.RefreshWindow() end
+end
+local function BankClosed()
+    if ns.bankOpen then SnapshotBank() end
+    ns.bankOpen = false
+    if ns.RefreshWindow then ns.RefreshWindow() end
+end
+ns.On("BANKFRAME_OPENED", BankOpened)
+ns.On("BANKFRAME_CLOSED", BankClosed)
+-- The newer client also reports the bank through the interaction manager.
+local BANKER = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, kind) if BANKER and kind == BANKER then BankOpened() end end)
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind) if BANKER and kind == BANKER then BankClosed() end end)
+
+-- Matching -----------------------------------------------------------------------------------------
+
+---Where each wanted item is: worn, in the bags, in the bank, or missing.
+---@param wanted table<integer, table> slotId -> { id, enchant, gems, link }
+---@return table[] rows { slotId, id, item, where = "equipped"|"bags"|"bank"|"missing", link }
 function ns.MatchItems(wanted)
     local rows, used = {}, {}
     local bagItems = ns.BagItems()
+    local bankItems = ns.BankItems()
     local worn = {}
     for _, slotId in ipairs(ns.SLOTS) do
         local link = GetInventoryItemLink("player", slotId)
         if link then worn[slotId] = link end
     end
 
+    local function Pick(list, item)
+        local pick
+        for _, entry in ipairs(list) do
+            if not used[entry.key] and ns.ItemId(entry.link) == item.id then
+                if item.link and entry.link == item.link then return entry end
+                pick = pick or entry
+            end
+        end
+        return pick
+    end
+
     for _, slotId in ipairs(ns.SLOTS) do
         local item = wanted[slotId]
         if item and item.id then
-            local row = { slotId = slotId, id = item.id, enchant = item.enchant, where = "missing", link = item.link }
+            local row = { slotId = slotId, id = item.id, item = item, where = "missing", link = item.link }
             local paired = ns.PAIRED[slotId]
             if worn[slotId] and ns.ItemId(worn[slotId]) == item.id then
                 row.where, row.link = "equipped", worn[slotId]
@@ -83,17 +191,12 @@ function ns.MatchItems(wanted)
                 used["worn" .. paired] = true
                 row.where, row.link = "equipped", worn[paired]
             else
-                -- Prefer the exact link (same enchant), then any copy of the item.
-                local pick
-                for _, bagItem in ipairs(bagItems) do
-                    if not used[bagItem.key] and ns.ItemId(bagItem.link) == item.id then
-                        if item.link and bagItem.link == item.link then pick = bagItem break end
-                        pick = pick or bagItem
-                    end
-                end
+                -- Prefer the exact link (same enchant and gems), then any copy; bags before the bank.
+                local pick, where = Pick(bagItems, item), "bags"
+                if not pick then pick, where = Pick(bankItems, item), "bank" end
                 if pick then
                     used[pick.key] = true
-                    row.where, row.link = "bags", pick.link
+                    row.where, row.link = where, pick.link
                 end
             end
             table.insert(rows, row)
@@ -103,13 +206,46 @@ function ns.MatchItems(wanted)
 end
 
 ---Counts of rows by where they are.
----@return integer worn, integer bags, integer missing
+---@return integer worn, integer bags, integer bank, integer missing
 function ns.CountRows(rows)
-    local worn, bags, missing = 0, 0, 0
-    for _, row in ipairs(rows) do
-        if row.where == "equipped" then worn = worn + 1
-        elseif row.where == "bags" then bags = bags + 1
-        else missing = missing + 1 end
+    local counts = { equipped = 0, bags = 0, bank = 0, missing = 0 }
+    for _, row in ipairs(rows) do counts[row.where] = counts[row.where] + 1 end
+    return counts.equipped, counts.bags, counts.bank, counts.missing
+end
+
+-- Still need ----------------------------------------------------------------------------------------
+
+---Gems the plan wants that the owned item doesn't have.
+local function MissingGems(wanted, have)
+    local left = {}
+    for _, gem in ipairs(have) do left[gem] = (left[gem] or 0) + 1 end
+    local missing = {}
+    for _, gem in ipairs(wanted or {}) do
+        if (left[gem] or 0) > 0 then left[gem] = left[gem] - 1 else table.insert(missing, gem) end
     end
-    return worn, bags, missing
+    return missing
+end
+
+---What's left to match a plan: items you don't have, and enchants or gems the plan has that yours
+---don't. It only compares with the plan; it never judges which gear is better.
+---@param rows table[] from ns.MatchItems
+---@return table[] entries { slotId, id, kind = "item"|"enchant"|"gems", link, gems, had }
+function ns.StillNeed(rows)
+    local entries = {}
+    for _, row in ipairs(rows) do
+        local item = row.item or {}
+        if row.where == "missing" then
+            table.insert(entries, { slotId = row.slotId, id = row.id, kind = "item", link = row.link })
+        else
+            local enchant, gems = ns.LinkParts(row.link)
+            if item.enchant and item.enchant ~= enchant then
+                table.insert(entries, { slotId = row.slotId, id = row.id, kind = "enchant", link = row.link, had = enchant })
+            end
+            local missingGems = MissingGems(item.gems, gems)
+            if #missingGems > 0 then
+                table.insert(entries, { slotId = row.slotId, id = row.id, kind = "gems", link = row.link, gems = missingGems })
+            end
+        end
+    end
+    return entries
 end
