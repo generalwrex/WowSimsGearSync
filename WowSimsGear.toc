@@ -1,0 +1,17 @@
+## Interface: 16001
+## Title: WowSims Gear
+## Notes: Save, compare and equip gear sets, and bring gear you planned on wowsims.com back into the game.
+## Author: generalwrex(Natop)
+## Version: 0.1.0
+## SavedVariables: WowSimsGearDB
+## IconTexture: Interface\Icons\INV_Chest_Plate16
+## Category: Inventory
+
+Core\Init.lua
+Core\Json.lua
+Core\Items.lua
+Core\Sets.lua
+Core\Import.lua
+UI\Widgets.lua
+UI\PaperDoll.lua
+UI\Main.lua

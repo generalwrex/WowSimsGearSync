@@ -1,0 +1,90 @@
+-- WowSims Gear: gear sets and gear planned on wowsims.com, in the game.
+-- Working out upgrades is the site's job; this addon only saves, shows and equips gear.
+--
+-- Every file starts with `local ADDON, ns = ...` and shares things through ns.
+
+local ADDON, ns = ...
+
+ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON, "Version") or "?"
+
+-- Strings are keyed by their English text; a missing translation shows the English.
+ns.L = setmetatable({}, { __index = function(_, key) return key end })
+local L = ns.L
+
+local DEFAULTS = {
+    charButton = true,  -- button on the character window
+    chat = true,        -- chat messages after saving and equipping
+}
+
+---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
+---@param message string
+---@param always boolean|nil
+function ns.Print(message, always)
+    if not always and ns.db and not ns.db.chat then return end
+    DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00WowSims Gear|r: " .. message)
+end
+
+---Run fn, keeping the last errors in the saved variables instead of breaking the caller.
+---@param label string
+---@param fn function
+function ns.Safely(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok then
+        local errors = ns.db and ns.db.errors
+        if errors then
+            table.insert(errors, ("%s: %s"):format(label, tostring(err)))
+            while #errors > 20 do table.remove(errors, 1) end
+        end
+        ns.Print(L["Something went wrong (%s). /wsgear errors shows it."]:format(label), true)
+    end
+    return ok
+end
+
+---"First Surname-Realm" for the logged in character (Forever names have a surname).
+---@return string
+function ns.CharacterKey()
+    local first, surname = UnitName("player")
+    local name = (surname and surname ~= "") and (first .. " " .. surname) or first
+    return name .. "-" .. (GetRealmName() or "")
+end
+
+---Get a subtable, creating it if needed.
+function ns.Table(parent, key)
+    if type(parent[key]) ~= "table" then parent[key] = {} end
+    return parent[key]
+end
+
+-- Events: ns.On(event, fn) adds a handler; several files can listen to the same event.
+local handlers = {}
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event, ...)
+    for _, fn in ipairs(handlers[event] or {}) do
+        ns.Safely(event, fn, event, ...)
+    end
+end)
+
+function ns.On(event, fn)
+    if not handlers[event] then
+        handlers[event] = {}
+        events:RegisterEvent(event)
+    end
+    table.insert(handlers[event], fn)
+end
+
+-- Things to run once the saved variables are loaded.
+local readyFns = {}
+function ns.OnReady(fn) table.insert(readyFns, fn) end
+
+ns.On("ADDON_LOADED", function(_, name)
+    if name ~= ADDON then return end
+    local db = _G.WowSimsGearDB
+    if type(db) ~= "table" then db = {} end
+    _G.WowSimsGearDB = db
+    for key, value in pairs(DEFAULTS) do
+        if db[key] == nil then db[key] = value end
+    end
+    ns.Table(db, "sets")
+    ns.Table(db, "errors")
+    ns.db = db
+    for _, fn in ipairs(readyFns) do ns.Safely("ready", fn) end
+end)

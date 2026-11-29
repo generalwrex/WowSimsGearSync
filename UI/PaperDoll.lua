@@ -1,0 +1,180 @@
+-- Paper doll: slots around a model like the character window. Each slot shows where the item is:
+-- quality border = you're wearing it, bag mark = in your bags, red and gray = not in your bags.
+
+local _, ns = ...
+local L = ns.L
+
+local CAMERA_DISTANCE = 1.6 -- above 1 pulls back so the head isn't cut off
+local SLOT_SIZE = 37
+local SLOT_STEP = 44
+
+ns.DOLL_WIDTH = 400
+ns.DOLL_HEIGHT = 8 * SLOT_STEP + SLOT_SIZE + 16
+
+local leftSlots = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot" }
+local rightSlots = { "HandsSlot", "WaistSlot", "LegsSlot", "FeetSlot", "Finger0Slot", "Finger1Slot", "Trinket0Slot", "Trinket1Slot" }
+local bottomSlots = { "MainHandSlot", "SecondaryHandSlot", "RangedSlot" }
+
+local STATUS = {
+    equipped = { L["You're wearing this"], 0.12, 1, 0 },
+    bags = { L["In your bags"], 1, 0.82, 0 },
+    missing = { L["Not in your bags"], 1, 0.3, 0.3 },
+}
+
+local function SlotInfo(slotName)
+    local ok, slotId, texture = pcall(GetInventorySlotInfo, slotName)
+    if ok and slotId then return slotId, texture end
+end
+
+local function CreateSlot(doll, slotName)
+    local slotId, emptyTexture = SlotInfo(slotName)
+    if not slotId then return nil end
+    local button = CreateFrame("Button", nil, doll)
+    button:SetSize(SLOT_SIZE, SLOT_SIZE)
+    button.slotId, button.emptyTexture = slotId, emptyTexture
+    button.label = _G[slotName:upper()] or slotName
+
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    button.border = button:CreateTexture(nil, "OVERLAY")
+    button.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+    button.border:SetAllPoints()
+    button.bag = button:CreateTexture(nil, "OVERLAY", nil, 2)
+    button.bag:SetSize(14, 14)
+    button.bag:SetPoint("BOTTOMRIGHT", -1, 1)
+    button.bag:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
+
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.hyperlink then
+            GameTooltip:SetHyperlink(self.hyperlink)
+            local status = STATUS[self.where]
+            if status then GameTooltip:AddLine(status[1], status[2], status[3], status[4]) end
+        else
+            GameTooltip:SetText(self.label)
+            GameTooltip:AddLine(L["Nothing in this slot"], 0.6, 0.6, 0.6)
+        end
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Shift-click links the item in chat, like everywhere else.
+    button:SetScript("OnClick", function(self)
+        if self.hyperlink and IsModifiedClick and IsModifiedClick("CHATLINK") then
+            local link = self.fullLink or select(2, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(self.hyperlink))
+            if link then ChatEdit_InsertLink(link) end
+        end
+    end)
+    return button
+end
+
+---Make a paper doll frame. doll:SetRows(rows) fills it (rows from ns.MatchItems, or {} for empty).
+function ns.CreateDoll(parent)
+    local doll = CreateFrame("Frame", nil, parent)
+    doll:SetSize(ns.DOLL_WIDTH, ns.DOLL_HEIGHT)
+    doll.slots = {}
+
+    for i, slotName in ipairs(leftSlots) do
+        local slot = CreateSlot(doll, slotName)
+        if slot then
+            slot:SetPoint("TOPLEFT", 4, -4 - (i - 1) * SLOT_STEP)
+            table.insert(doll.slots, slot)
+        end
+    end
+    for i, slotName in ipairs(rightSlots) do
+        local slot = CreateSlot(doll, slotName)
+        if slot then
+            slot:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * SLOT_STEP)
+            table.insert(doll.slots, slot)
+        end
+    end
+    local bottom = {}
+    for _, slotName in ipairs(bottomSlots) do
+        local slot = CreateSlot(doll, slotName)
+        if slot then
+            table.insert(bottom, slot)
+            table.insert(doll.slots, slot)
+        end
+    end
+    for i, slot in ipairs(bottom) do
+        slot:SetPoint("BOTTOM", (i - (#bottom + 1) / 2) * SLOT_STEP, 4)
+    end
+
+    local model = CreateFrame("DressUpModel", nil, doll)
+    model:SetPoint("TOPLEFT", SLOT_SIZE + 16, -4)
+    model:SetPoint("BOTTOMRIGHT", -(SLOT_SIZE + 16), SLOT_SIZE + 12)
+    model.zoom = 1
+    model:EnableMouse(true)
+    model:EnableMouseWheel(true)
+    -- Drag to turn, mouse wheel to zoom, like the dressing room.
+    model:SetScript("OnMouseDown", function(self)
+        self.turning = true
+        self.lastX = GetCursorPosition()
+    end)
+    model:SetScript("OnMouseUp", function(self) self.turning = false end)
+    model:SetScript("OnHide", function(self) self.turning = false end)
+    model:SetScript("OnUpdate", function(self)
+        if not self.turning then return end
+        local x = GetCursorPosition()
+        self:SetFacing((self:GetFacing() or 0) + (x - (self.lastX or x)) * 0.02)
+        self.lastX = x
+    end)
+    model:SetScript("OnMouseWheel", function(self, delta)
+        self.zoom = math.min(1.6, math.max(0.6, self.zoom - delta * 0.1))
+        pcall(self.SetCamDistanceScale, self, self.zoom * CAMERA_DISTANCE)
+    end)
+    doll.model = model
+
+    function doll:SetRows(rows)
+        local bySlot = {}
+        for _, row in ipairs(rows) do bySlot[row.slotId] = row end
+        for _, slot in ipairs(self.slots) do
+            local row = bySlot[slot.slotId]
+            if row then
+                local link = row.link
+                slot.fullLink = link and link:find("|H") and link or nil
+                slot.hyperlink = link and (link:match("|H(item:[^|]+)|h") or link) or ("item:" .. row.id)
+                slot.where = row.where
+                slot.icon:SetTexture(ns.ItemIcon(row.id))
+                local missing = row.where == "missing"
+                slot.icon:SetDesaturated(missing)
+                if missing then slot.icon:SetVertexColor(1, 0.4, 0.4) else slot.icon:SetVertexColor(1, 1, 1) end
+                local color = not missing and ns.QualityColor(row.id)
+                if color then
+                    slot.border:SetVertexColor(color.r, color.g, color.b)
+                    slot.border:Show()
+                else
+                    slot.border:Hide()
+                end
+                slot.bag:SetShown(row.where == "bags")
+            else
+                slot.hyperlink, slot.fullLink, slot.where = nil, nil, nil
+                slot.icon:SetTexture(slot.emptyTexture)
+                slot.icon:SetDesaturated(false)
+                slot.icon:SetVertexColor(1, 1, 1)
+                slot.border:Hide()
+                slot.bag:Hide()
+            end
+        end
+
+        -- Dress the model in every item, owned or not, to preview the whole set.
+        local function Dress()
+            pcall(function()
+                model:SetUnit("player")
+                if model.SetPortraitZoom then model:SetPortraitZoom(0) end
+                if model.SetCamDistanceScale then model:SetCamDistanceScale(model.zoom * CAMERA_DISTANCE) end
+                if model.SetPosition then model:SetPosition(0, 0, 0) end
+                if #rows > 0 then
+                    model:Undress()
+                    for _, row in ipairs(rows) do
+                        model:TryOn(row.link or ("item:" .. row.id))
+                    end
+                end
+            end)
+        end
+        Dress()
+        -- The model loads in the background; dress it again once it has.
+        C_Timer.After(0.3, Dress)
+    end
+
+    return doll
+end
