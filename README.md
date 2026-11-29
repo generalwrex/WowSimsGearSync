@@ -10,9 +10,10 @@ Finding upgrades stays on the site. Gear Sync never weighs or scores gear.
 - **From wowsims.com**: paste the site's JSON (or the WowSims exporter's text), equip what you have, save it as a set.
 - **Still need**: items you don't have yet, and enchants or gems the plan has that yours don't. Shift-click to link, or copy the list.
 - **Bank**: items in your bank count too, remembered from your last visit (setting).
-- **Link**: puts `[WowSims: Set Name]` in chat. Other Gear Sync users can click it to see the set.
 - **Sim it**: with the WowSims exporter installed, puts the gear on and opens the exporter with it, ready to paste into the site.
-- **Settings**: button on the character window, chat messages, bank memory, chat links.
+- **Settings**: button on the character window, chat messages, bank memory.
+
+Gear sets stay on your own computer. Gear Sync doesn't send anything to other players.
 
 `/wsgs` opens it. Also `/wsgs save <name>`, `/wsgs equip <name>`, `/wsgs import`, `/wsgs errors`.
 

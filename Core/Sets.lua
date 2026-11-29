@@ -1,10 +1,14 @@
--- Gear sets per character, and equipping them.
+-- Gear sets per character, and equipping them. Sets live only in the saved variables (this
+-- computer); nothing is sent to other players.
 --
 -- WowSimsGearSyncDB.sets["First Surname-Realm"][setName] = {
 --     saved = time(),
 --     source = "worn"|"sim",                          -- what it was saved from
+--     description = "Raid night, fire build",          -- optional, the player's own note
 --     items = { [slotId] = { id, enchant, gems, link } }, -- link only when the item was in the game
 -- }
+
+local DESCRIPTION_MAX = 200
 
 local _, ns = ...
 local L = ns.L
@@ -36,9 +40,15 @@ local function CleanName(name)
     return name
 end
 
+local function CleanDescription(text)
+    text = text and strtrim(text) or ""
+    if text == "" then return nil end
+    return text:sub(1, DESCRIPTION_MAX)
+end
+
 ---Save what's worn now as a set, replacing one of the same name.
 ---@return string|nil name
-function Sets.SaveWorn(name)
+function Sets.SaveWorn(name, description)
     name = CleanName(name)
     if not name then return nil end
     local items, count = {}, 0
@@ -51,7 +61,7 @@ function Sets.SaveWorn(name)
         end
     end
     local replaced = Sets.All()[name] ~= nil
-    Sets.All()[name] = { saved = time(), source = "worn", items = items }
+    Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description) }
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     return name
 end
@@ -59,7 +69,7 @@ end
 ---Save items from elsewhere (the sim) as a set.
 ---@param items table<integer, table> slotId -> { id, enchant, link }
 ---@return string|nil name
-function Sets.SaveItems(name, items, source)
+function Sets.SaveItems(name, items, source, description)
     name = CleanName(name)
     if not name then return nil end
     local copy, count = {}, 0
@@ -69,7 +79,7 @@ function Sets.SaveItems(name, items, source)
         count = count + 1
     end
     local replaced = Sets.All()[name] ~= nil
-    Sets.All()[name] = { saved = time(), source = source or "sim", items = copy }
+    Sets.All()[name] = { saved = time(), source = source or "sim", items = copy, description = CleanDescription(description) }
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     return name
 end
@@ -81,16 +91,18 @@ function Sets.Delete(name)
     end
 end
 
----Rename a set. Returns the new name, or nil if it can't.
-function Sets.Rename(old, new)
+---Change a set's name and description. Returns the (new) name, or nil if it can't.
+function Sets.Edit(old, new, description)
     new = CleanName(new)
     local all = Sets.All()
-    if not new or not all[old] or new == old then return nil end
-    if all[new] then
+    if not new or not all[old] then return nil end
+    if new ~= old and all[new] then
         ns.Print(L["There's already a set called \"%s\"."]:format(new), true)
         return nil
     end
-    all[new], all[old] = all[old], nil
+    local set = all[old]
+    set.description = CleanDescription(description)
+    if new ~= old then all[new], all[old] = set, nil end
     return new
 end
 

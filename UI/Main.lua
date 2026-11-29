@@ -67,75 +67,76 @@ end
 -- Gear Sets ------------------------------------------------------------------
 
 local function CreateSetsPage(page)
-    local saveLabel = W.Text(page, "GameFontNormal", L["Save what you're wearing"])
-    saveLabel:SetPoint("TOPLEFT", 0, 0)
-    local nameBox = W.EditBox(page, LEFT_W - 10)
-    nameBox:SetPoint("TOPLEFT", 6, -18)
-    local saveButton = W.Button(page, L["Save set"], LEFT_W, function()
-        local name = Sets.SaveWorn(nameBox:GetText())
-        if name then
-            selectedSet = name
-            nameBox:SetText("")
-            nameBox:ClearFocus()
+    local saveButton = W.Button(page, L["Save what I'm wearing"], LEFT_W, function()
+        ns.EditSetWindow(L["Save what you're wearing as a gear set"], "", "", function(name, description)
+            if Sets.All()[name] then
+                ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
+                return false
+            end
+            selectedSet = Sets.SaveWorn(name, description)
             Refresh()
-        end
+        end)
     end)
-    saveButton:SetPoint("TOPLEFT", 0, -42)
-    nameBox:SetScript("OnEnterPressed", function() saveButton:Click() end)
+    saveButton:SetPoint("TOPLEFT", 0, 0)
 
-    local listLabel = W.Text(page, "GameFontNormal", L["Your sets"])
-    listLabel:SetPoint("TOPLEFT", 0, -76)
-    local list = W.List(page, LEFT_W, PAGE_H - 94 - 28, function(name)
+    local listLabel = W.Text(page, "GameFontNormal", L["Your gear sets"])
+    listLabel:SetPoint("TOPLEFT", 0, -34)
+    local list = W.List(page, LEFT_W, PAGE_H - 52 - 28, function(name)
         selectedSet = (selectedSet ~= name) and name or nil
         Refresh()
+    end, function(name)
+        local set = Sets.All()[name]
+        return set and set.description
     end)
-    list:SetPoint("TOPLEFT", 0, -94)
-    local empty = W.Text(list, "GameFontDisable", L["No sets yet. Type a name above and click Save set."])
+    list:SetPoint("TOPLEFT", 0, -52)
+    local empty = W.Text(list, "GameFontDisable", L["No gear sets yet. Click Save what I'm wearing, or bring one in from wowsims.com."])
     empty:SetPoint("TOPLEFT", 10, -10)
     empty:SetWidth(LEFT_W - 20)
-    local renameButton = W.Button(page, L["Rename"], 97, function()
-        if selectedSet then StaticPopup_Show("WOWSIMSGEARSYNC_RENAME", selectedSet, nil, selectedSet) end
+    local editButton = W.Button(page, L["Edit"], 97, function()
+        local set = selectedSet and Sets.All()[selectedSet]
+        if not set then return end
+        local old = selectedSet
+        ns.EditSetWindow(L["Edit \"%s\""]:format(old), old, set.description, function(name, description)
+            local new = Sets.Edit(old, name, description)
+            if not new then return false end
+            selectedSet = new
+            Refresh()
+        end)
     end)
-    renameButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
+    editButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
     local deleteButton = W.Button(page, L["Delete"], 97, function()
         if selectedSet then StaticPopup_Show("WOWSIMSGEARSYNC_DELETE", selectedSet, nil, selectedSet) end
     end)
-    deleteButton:SetPoint("LEFT", renameButton, "RIGHT", 6, 0)
+    deleteButton:SetPoint("LEFT", editButton, "RIGHT", 6, 0)
 
     local title = W.Text(page, "GameFontNormal")
     title:SetPoint("TOPLEFT", RIGHT_X, 0)
     title:SetWidth(ns.DOLL_WIDTH)
+    local description = W.Text(page, "GameFontHighlightSmall")
+    description:SetPoint("TOPLEFT", RIGHT_X, -16)
+    description:SetWidth(ns.DOLL_WIDTH)
+    description:SetHeight(12)
+    description:SetWordWrap(false)
     local doll = ns.CreateDoll(page)
-    doll:SetPoint("TOPLEFT", RIGHT_X, -16)
+    doll:SetPoint("TOPLEFT", RIGHT_X, -30)
     local summary = W.Text(page, "GameFontHighlightSmall")
-    summary:SetPoint("TOPLEFT", RIGHT_X, -(16 + ns.DOLL_HEIGHT + 2))
+    summary:SetPoint("TOPLEFT", RIGHT_X, -(30 + ns.DOLL_HEIGHT + 2))
     summary:SetWidth(ns.DOLL_WIDTH)
 
     local buttonY = -(PAGE_H - 22)
-    local equipButton = W.Button(page, L["Equip"], 80, function()
+    local equipButton = W.Button(page, L["Equip"], 110, function()
         if selectedSet then Sets.Equip(selectedSet) end
     end)
     equipButton:SetPoint("TOPLEFT", RIGHT_X, buttonY)
-    local simButton = W.Button(page, L["Sim it"], 80, function()
-        if selectedSet then ns.SimRows(Sets.Rows(selectedSet), selectedSet) end
-    end)
-    simButton:SetPoint("LEFT", equipButton, "RIGHT", 5, 0)
-    SimTooltip(simButton)
-    local needButton = W.Button(page, L["Still need"], 100, function()
+    local needButton = W.Button(page, L["Still need"], 110, function()
         if selectedSet then ns.ShowStillNeed(Sets.Rows(selectedSet), selectedSet) end
     end)
-    needButton:SetPoint("LEFT", simButton, "RIGHT", 5, 0)
-    local linkButton = W.Button(page, L["Link"], 80, function()
-        if selectedSet then ns.LinkSet(selectedSet) end
+    needButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
+    local simButton = W.Button(page, L["Sim it"], 110, function()
+        if selectedSet then ns.SimRows(Sets.Rows(selectedSet), selectedSet) end
     end)
-    linkButton:SetPoint("LEFT", needButton, "RIGHT", 5, 0)
-    linkButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["Link in chat"])
-        GameTooltip:AddLine(L["Other Gear Sync users can click the link to see this set."], 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    linkButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    simButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
+    SimTooltip(simButton)
 
     function page.Refresh()
         local names = Sets.Names()
@@ -147,16 +148,18 @@ local function CreateSetsPage(page)
             local rows = Sets.Rows(selectedSet)
             local from = set.source == "sim" and L["from wowsims.com"] or L["saved from what you wore"]
             title:SetText(("%s  |cff9d9d9d%s, %s|r"):format(selectedSet, from, date("%Y-%m-%d", set.saved or 0)))
+            description:SetText(set.description and ("|cffd8c8a0" .. set.description .. "|r") or
+                ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
             doll:SetRows(rows)
             summary:SetText(SummaryText(rows))
         else
             title:SetText(L["What you're wearing now"])
+            description:SetText(#names > 0 and ("|cff9d9d9d" .. L["Pick a gear set on the left to see it here."] .. "|r") or "")
             doll:SetRows(WornRows())
-            summary:SetText(#names > 0 and L["Pick a set on the left to see it here."] or "")
+            summary:SetText("")
         end
         local on = selectedSet ~= nil
-        for _, button in ipairs({ equipButton, needButton, renameButton, deleteButton }) do button:SetEnabled(on) end
-        linkButton:SetEnabled(on and ns.db.chatLinks)
+        for _, button in ipairs({ equipButton, needButton, editButton, deleteButton }) do button:SetEnabled(on) end
         simButton:SetShown(ns.Exporter() ~= nil)
         simButton:SetEnabled(on)
     end
@@ -213,18 +216,18 @@ local function CreateImportPage(page)
     summary:SetPoint("TOPLEFT", RIGHT_X, -(16 + ns.DOLL_HEIGHT + 2))
     summary:SetWidth(ns.DOLL_WIDTH)
 
-    local nameBox = W.EditBox(page, 136)
-    nameBox:SetPoint("TOPLEFT", RIGHT_X + 6, -(PAGE_H - 21))
-    local saveButton = W.Button(page, L["Save as set"], 110, function()
+    local saveButton = W.Button(page, L["Save as gear set"], 140, function()
         if not imported then return end
-        local name = Sets.SaveItems(nameBox:GetText(), imported.items, "sim")
-        if name then
-            nameBox:ClearFocus()
-            selectedSet = name
-        end
+        local items = imported.items
+        ns.EditSetWindow(L["Save this as a gear set"], imported.name, "", function(name, description)
+            if Sets.All()[name] then
+                ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
+                return false
+            end
+            selectedSet = Sets.SaveItems(name, items, "sim", description)
+        end)
     end)
-    saveButton:SetPoint("LEFT", nameBox, "RIGHT", 6, 0)
-    nameBox:SetScript("OnEnterPressed", function() saveButton:Click() end)
+    saveButton:SetPoint("TOPLEFT", RIGHT_X, -(PAGE_H - 22))
     local equipButton = W.Button(page, L["Equip what I have"], 140, function()
         if imported then Sets.EquipRows(ns.MatchItems(imported.items), imported.name) end
     end)
@@ -236,7 +239,6 @@ local function CreateImportPage(page)
             title:SetText(imported.name)
             doll:SetRows(rows)
             summary:SetText(SummaryText(rows))
-            if strtrim(nameBox:GetText() or "") == "" then nameBox:SetText(imported.name) end
         else
             title:SetText(L["Nothing read yet"])
             doll:SetRows({})
@@ -245,7 +247,6 @@ local function CreateImportPage(page)
         local on = imported ~= nil
         for _, button in ipairs({ saveButton, equipButton, needButton, simButton }) do button:SetEnabled(on) end
         simButton:SetShown(ns.Exporter() ~= nil)
-        nameBox:SetShown(on)
     end
 end
 
@@ -265,7 +266,6 @@ local function CreateSettingsPage(page)
     Check(L["Button on the character window"], "charButton", function() ns.UpdateCharButton() end)
     Check(L["Chat messages when saving and equipping"], "chat")
     Check(L["Remember what's in your bank (shows \"in your bank\" when it's closed)"], "bankMemory")
-    Check(L["Clickable [WowSims: ...] set links in chat"], "chatLinks")
 
     local exporterLine = W.Text(page, "GameFontHighlightSmall")
     exporterLine:SetPoint("TOPLEFT", 0, y - 12)
@@ -350,12 +350,6 @@ function ns.Toggle(tab)
         frame:Show()
         SelectTab(current)
     end
-end
-
----Show gear in the "From wowsims.com" tab (a received set link, or one of ours).
-function ns.ShowImported(result)
-    imported = result
-    ns.Toggle("import")
 end
 
 -- For other addons (the WowSims exporter can offer a button that opens us). Nothing else is global.

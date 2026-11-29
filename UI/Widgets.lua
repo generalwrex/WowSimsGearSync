@@ -78,8 +78,8 @@ function W.TextArea(parent, width, height)
 end
 
 ---A list of clickable text rows with a scrollbar. list:SetItems(names, selected) fills it,
----onClick(name) runs when a row is clicked.
-function W.List(parent, width, height, onClick)
+---onClick(name) runs when a row is clicked; tooltipOf(name), if given, returns text shown on hover.
+function W.List(parent, width, height, onClick, tooltipOf)
     local box = W.Box(parent)
     box:SetSize(width, height)
     local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
@@ -105,6 +105,15 @@ function W.List(parent, width, height, onClick)
                 row.text:SetPoint("RIGHT", -4, 0)
                 row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
                 row:SetScript("OnClick", function(self) ns.Safely("list", onClick, self.name) end)
+                row:SetScript("OnEnter", function(self)
+                    local text = tooltipOf and tooltipOf(self.name)
+                    if not text then return end
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(self.name)
+                    GameTooltip:AddLine(text, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                row:SetScript("OnLeave", function() GameTooltip:Hide() end)
                 rows[i] = row
             end
             row.name = name

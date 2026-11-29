@@ -15,7 +15,6 @@ local DEFAULTS = {
     charButton = true,  -- button on the character window
     chat = true,        -- chat messages after saving and equipping
     bankMemory = true,  -- remember the bank, so "in your bank" shows when it's closed
-    chatLinks = true,   -- [WowSims: set] links in chat can be clicked
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
