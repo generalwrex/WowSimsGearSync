@@ -124,7 +124,8 @@ local function Entries()
         for _, build in ipairs(ns.Share.SharedBuilds()) do table.insert(source, build) end
     end
     for _, entry in ipairs(source) do
-        local classOk = not ns.db.finderMyClass or entry.class == myClass
+        -- Only your own class: the gear and talents are for what you play, and the model is you.
+        local classOk = entry.class == nil or entry.class == myClass
         local dpsOk = not ns.db.finderDpsOnly or (entry.dps ~= nil and not ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token))
         local fight = entry.dps and entry.dps.fight or ""
         local text = table.concat({ entry.name, entry.owner, entry.description or "", entry.class and ns.Plan.ClassName(entry.class) or "", fight }, " ")
@@ -234,16 +235,11 @@ function ns.CreateFinderPage(frame, size)
     local searchHint = W.Text(search, "GameFontDisableSmall", L["Search"])
     searchHint:SetPoint("LEFT", 4, 0)
 
-    local myClass = W.Check(page, L["Only my class"], function() return ns.db.finderMyClass end, function(value)
-        ns.db.finderMyClass = value
-        page.Refresh()
-    end)
-    myClass:SetPoint("TOPLEFT", 290, -29)
     local dpsOnly = W.Check(page, L["Only sets with a DPS"], function() return ns.db.finderDpsOnly end, function(value)
         ns.db.finderDpsOnly = value
         page.Refresh()
     end)
-    dpsOnly:SetPoint("TOPLEFT", 430, -29)
+    dpsOnly:SetPoint("TOPLEFT", 290, -29)
 
     local list = W.List(page, leftW, height + TOP - 50, function(label)
         local entry = labels[label]
@@ -567,9 +563,6 @@ function ns.CreateFinderPage(frame, size)
         end
         model:SetScript("OnModelLoaded", function() model.Dress() end)
         card.model = model
-        card.portrait = ns.CreatePortrait(card, 26)
-        card.portrait:SetPoint("TOPLEFT", model, "TOPLEFT", 4, -2)
-        card.portrait:SetFrameLevel(model:GetFrameLevel() + 2)
         card:SetScript("OnClick", function(self)
             if not self.entry then return end
             selectedKey = KeyOf(self.entry)
@@ -691,15 +684,10 @@ function ns.CreateFinderPage(frame, size)
                     local rows = {}
                     for _, row in ipairs(matched) do rows[row.slotId] = row end
                     card.model.rows = matched
-                    -- Another race or sex: the model wears it on you, their portrait as a badge.
-                    if ns.LooksLikeMe(entry.race, entry.sex) or not card.portrait:Set(entry.race, entry.sex, entry.class) then
-                        card.portrait:Hide()
-                    end
                     pcall(function()
                         card.model:SetUnit("player")
                         if card.model.SetPortraitZoom then card.model:SetPortraitZoom(0) end
                         if card.model.SetCamDistanceScale then card.model:SetCamDistanceScale(1.15) end
-                        if entry.race and card.model.SetCustomRace then card.model:SetCustomRace(entry.race, (entry.sex or 2) - 2) end
                     end)
                     card.model.Dress()
                     C_Timer.After(0.3, card.model.Dress)
@@ -846,8 +834,6 @@ function ns.CreateFinderPage(frame, size)
         local browsingSets = mode == "sets" and current == nil
         for _, control in ipairs(setsControls) do control:SetShown(browsingSets) end
         dpsOnly:SetShown(browsingSets)
-        myClass:SetShown(browsingSets or mode == "builds")
-        At(myClass, browsingSets and 290 or 0, -29)
         saveTalents:SetShown(mode == "builds")
         list:SetShown(mode ~= "sets")
         PlaceEmpty(mode == "sets")
@@ -880,7 +866,7 @@ function ns.CreateFinderPage(frame, size)
             for _, check in ipairs(mineFrame.choices) do check:SetChecked((ns.db.share and ns.Share.Scope() or "none") == check.choice) end
             sendNow:SetEnabled(ns.db.share and true or false)
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton,
-                deleteButton, browse, backButton, simButton, commentsButton, dpsOnly, myClass }) do
+                deleteButton, browse, backButton, simButton, commentsButton, dpsOnly }) do
                 region:Hide()
             end
             return
@@ -962,7 +948,7 @@ function ns.CreateFinderPage(frame, size)
             info:SetText(line)
             if isSets then
                 local rows = Rows()
-                doll:SetLook(current.race, current.sex, current.class)
+                doll:SetLook(current.race, current.sex)
                 doll:SetRows(rows)
                 local text = HaveText(rows)
                 if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then
