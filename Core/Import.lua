@@ -1,6 +1,6 @@
 -- Reading what's pasted from wowsims.com: Export > JSON (gear plus the plan's talents, professions,
 -- consumables and buffs), the sim's saved-data text (several gear sets or talent builds at once),
--- or the WowSims exporter's text.
+-- the Batch tab's results CSV (Core/Batch.lua), or the WowSims exporter's text.
 
 local _, ns = ...
 local L = ns.L
@@ -61,10 +61,16 @@ end
 ---  gear:   { kind = "gear", items = { [slotId] = { id, enchant, gems } }, count, name, plan }
 ---  sets:   { kind = "sets", sets = { { name, items, count } }, class }
 ---  builds: { kind = "builds", builds = { { name, talents } }, class }
+---  batch:  { kind = "batch", batch = { encounters } } (Core/Batch.lua)
 ---@return string|nil error
 function Import.Read(text)
     text = strtrim(text or "")
     if text == "" then return nil, L["Paste something first."] end
+    if ns.Batch.IsBatchCsv(text) then
+        local batch, err = ns.Batch.Read(text)
+        if not batch then return nil, err end
+        return { kind = "batch", batch = batch }
+    end
     if ns.Encoding.IsSavedData(text) then
         local json, err = ns.Encoding.Decode(text)
         if not json then return nil, err end

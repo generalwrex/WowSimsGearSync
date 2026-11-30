@@ -79,8 +79,8 @@ end
 local function SimTooltip(button)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["Sim it"])
-        GameTooltip:AddLine(L["Puts the gear on, then opens the WowSims exporter with it, ready to paste into wowsims.com."], 1, 1, 1, true)
+        GameTooltip:SetText(L["Export"])
+        GameTooltip:AddLine(L["Opens the WowSims exporter with you wearing this gear (nothing gets equipped), ready to paste into wowsims.com."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -103,7 +103,7 @@ local function CreateSetsPage(page)
 
     local listLabel = W.Header(page, L["Your gear sets"], LEFT_W)
     listLabel:SetPoint("TOPLEFT", 0, -30)
-    local list = W.List(page, LEFT_W, PAGE_H - 52 - 56, function(name)
+    local list = W.List(page, LEFT_W, PAGE_H - 52 - 28, function(name)
         selectedSet = (selectedSet ~= name) and name or nil
         Refresh()
     end, function(name)
@@ -136,23 +136,6 @@ local function CreateSetsPage(page)
         end)
     end)
     deleteButton:SetPoint("LEFT", editButton, "RIGHT", 6, 0)
-    local sendButton = W.Button(page, L["Export Gear"], LEFT_W, function()
-        local text, err = ns.Plan.SetsForSim(Sets.All())
-        if not text then
-            ns.Print(err, true)
-            return
-        end
-        W.ShowText(L["Your gear sets for wowsims.com"], text,
-            L["Ctrl+C, then on wowsims.com paste it into the saved data import."])
-    end)
-    sendButton:SetPoint("TOPLEFT", editButton, "BOTTOMLEFT", 0, -6)
-    sendButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["Export Gear"])
-        GameTooltip:AddLine(L["All your gear sets as one text for wowsims.com's saved data import."], 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    sendButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local title = W.Text(page, "GameFontNormal")
     title:SetPoint("TOPLEFT", RIGHT_X, 0)
@@ -205,8 +188,8 @@ local function CreateSetsPage(page)
         GameTooltip:Show()
     end)
     linkButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    local simButton = W.Button(page, L["Sim it"], 61, function()
-        if selectedSet then ns.SimRows(Sets.Rows(selectedSet), selectedSet) end
+    local simButton = W.Button(page, L["Export"], 61, function()
+        if selectedSet then ns.ExportItems(Sets.All()[selectedSet].items, selectedSet) end
     end)
     simButton:SetPoint("LEFT", linkButton, "RIGHT", 6, 0)
     SimTooltip(simButton)
@@ -238,7 +221,6 @@ local function CreateSetsPage(page)
         for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton, linkButton }) do button:SetEnabled(on) end
         unequipButton:SetEnabled(true)
         linkButton:SetShown(ns.db.chatLinks and true or false)
-        sendButton:SetEnabled(#names > 0)
         simButton:SetShown(ns.Exporter() ~= nil)
         simButton:SetEnabled(on)
     end
@@ -248,7 +230,7 @@ end
 
 local function CreateImportPage(page)
     local hint = W.Text(page, "GameFontHighlightSmall",
-        L["Plan your gear on wowsims.com, then use Export, JSON there (or copy saved gear sets or talent builds). Paste it below and click Read."])
+        L["Paste from wowsims.com: Export > JSON, saved sets or builds, or the Batch results CSV. Then click Read."])
     hint:SetPoint("TOPLEFT", 0, 0)
     hint:SetWidth(LEFT_W)
     local area, edit = W.TextArea(page, LEFT_W, 280)
@@ -262,7 +244,13 @@ local function CreateImportPage(page)
             return
         end
         edit:ClearFocus()
-        if result.kind == "builds" then
+        if result.kind == "batch" then
+            -- The sim's Batch results: keep them and show the ranking.
+            ns.Batch.Save(result.batch)
+            ns.ShowBatch(result.batch)
+            Refresh()
+            return
+        elseif result.kind == "builds" then
             -- Talent builds: show them (they have no gear to keep).
             for _, build in ipairs(result.builds) do build.class = result.class end
             ns.ShowTalents(result.builds)
@@ -292,14 +280,25 @@ local function CreateImportPage(page)
         if imported then ns.ShowStillNeed(ns.MatchItems(imported.items), imported.name, imported.plan) end
     end)
     needButton:SetPoint("TOPLEFT", readButton, "BOTTOMLEFT", 0, -6)
-    local simButton = W.Button(page, L["Sim it"], 97, function()
-        if imported then ns.SimRows(ns.MatchItems(imported.items), imported.name) end
+    local simButton = W.Button(page, L["Export"], 97, function()
+        if imported then ns.ExportItems(imported.items, imported.name) end
     end)
     simButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
     SimTooltip(simButton)
+    local batchButton = W.Button(page, L["Last Batch results"], LEFT_W, function() ns.ShowBatch() end)
+    batchButton:SetPoint("TOPLEFT", needButton, "BOTTOMLEFT", 0, -6)
+    batchButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Last Batch results"])
+        local last = ns.Batch.Last()
+        GameTooltip:AddLine(last and L["From %s. The sim's ranking of your gear options, on you."]:format(date("%Y-%m-%d %H:%M", last.at or 0))
+            or L["Paste the Batch tab's results CSV above first."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    batchButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local note = W.Text(page, "GameFontDisableSmall",
-        L["Finding upgrades happens on wowsims.com. This only brings the gear you picked into the game."])
-    note:SetPoint("TOPLEFT", needButton, "BOTTOMLEFT", 0, -10)
+        L["Finding upgrades happens on wowsims.com. This only brings what the sim picked into the game."])
+    note:SetPoint("TOPLEFT", batchButton, "BOTTOMLEFT", 0, -10)
     note:SetWidth(LEFT_W)
 
     local title = W.Text(page, "GameFontNormal")
@@ -346,6 +345,7 @@ local function CreateImportPage(page)
         end
         local on = imported ~= nil
         for _, button in ipairs({ saveButton, equipButton, needButton, simButton, planButton }) do button:SetEnabled(on) end
+        batchButton:SetEnabled(ns.Batch.Last() ~= nil)
         simButton:SetShown(ns.Exporter() ~= nil)
     end
 end
@@ -487,9 +487,9 @@ local function CreateSettingsPage(page)
             newerLine:SetText("|cff9d9d9d" .. L["You have the newest version we've seen."] .. "|r")
         end
         if ns.Exporter() then
-            exporterLine:SetText("|cff1eff00" .. L["WowSims exporter found: Sim it buttons are on."] .. "|r")
+            exporterLine:SetText("|cff1eff00" .. L["WowSims exporter found: Export buttons are on."] .. "|r")
         else
-            exporterLine:SetText("|cff9d9d9d" .. L["Install the WowSims exporter to get Sim it buttons (optional)."] .. "|r")
+            exporterLine:SetText("|cff9d9d9d" .. L["Install the WowSims exporter to get Export buttons (optional)."] .. "|r")
         end
     end
 end

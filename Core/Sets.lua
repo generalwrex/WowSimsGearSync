@@ -176,7 +176,7 @@ function Sets.EquipRows(rows, label, onDone)
     end
     if #queue == 0 then
         if onDone then
-            -- Nothing to swap: carry on with what's worn (e.g. Sim it exports it).
+            -- Nothing to swap: carry on with what's worn.
             ns.Safely("after equip", onDone)
         elseif inBank > 0 then
             return

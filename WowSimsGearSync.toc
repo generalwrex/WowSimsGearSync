@@ -18,6 +18,7 @@ Core\TalentTrees.lua
 Core\Plan.lua
 Core\Sets.lua
 Core\Builds.lua
+Core\Batch.lua
 Core\Import.lua
 Core\Exporter.lua
 Core\Share.lua
@@ -27,6 +28,7 @@ UI\Need.lua
 UI\Edit.lua
 UI\TalentView.lua
 UI\Plan.lua
+UI\Batch.lua
 UI\Finder.lua
 UI\Inspect.lua
 UI\Tour.lua

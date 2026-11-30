@@ -1,6 +1,6 @@
 -- What a plan from wowsims.com has besides gear: class, talents, professions, consumables and the
--- buffs the sim assumed. Also the check for enchants and gems missing on what you wear, and the
--- saved-data text that sends your sets back to the sim. Nothing here judges which gear is better.
+-- buffs the sim assumed. Also the check for enchants and gems missing on what you wear. Nothing here
+-- judges which gear is better, and nothing goes back to the sim (the WowSims exporter does that).
 --
 -- set.plan = {
 --     class = "MAGE", race = "Undead",
@@ -244,55 +244,4 @@ function Plan.WornProblemsText()
     if sockets > 0 then table.insert(parts, L["Empty sockets: %d."]:format(sockets)) end
     if #parts == 0 then return nil end
     return table.concat(parts, " ")
-end
-
--- Sending sets to the sim ------------------------------------------------------------------------------
-
--- The sim's spec names (proto/common.proto in wowsims/forever), by class; some classes by talent tree.
-local SPECS = {
-    DRUID = { "SpecBalanceDruid", "SpecFeralCatDruid", "SpecRestorationDruid" },
-    HUNTER = "SpecHunter", MAGE = "SpecMage", ROGUE = "SpecRogue", WARLOCK = "SpecWarlock",
-    PALADIN = { "SpecHolyPaladin", "SpecProtectionPaladin", "SpecRetributionPaladin" },
-    PRIEST = { "SpecHealerPriest", "SpecHealerPriest", "SpecDpsPriest" },
-    SHAMAN = { "SpecElementalShaman", "SpecEnhancementShaman", "SpecRestorationShaman" },
-    WARRIOR = { "SpecDpsWarrior", "SpecDpsWarrior", "SpecProtectionWarrior" },
-}
-
----Your spec as the sim names it, from the tree with the most points.
-function Plan.MySimSpec()
-    local spec = SPECS[select(2, UnitClass("player")) or ""]
-    if type(spec) ~= "table" then return spec end
-    local points = ns.Talents.Points(ns.Talents.StringOf("player") or "")
-    local best = 1
-    for i = 2, 3 do if points[i] > points[best] then best = i end end
-    return spec[best]
-end
-
----All of your sets as one saved-data text for the sim's saved data import.
----@return string|nil text
----@return string|nil error
-function Plan.SetsForSim(sets)
-    local spec = Plan.MySimSpec()
-    if not spec then return nil, L["The sim doesn't have your class yet."] end
-    local Q = ns.Encoding.Quote
-    local entries, names = {}, {}
-    for name in pairs(sets) do table.insert(names, name) end
-    table.sort(names)
-    for _, name in ipairs(names) do
-        local set = sets[name]
-        local items = {}
-        for index, slotId in ipairs(ns.SLOTS) do
-            local item = set.items and set.items[slotId]
-            local parts = {}
-            if item and item.id then
-                table.insert(parts, '"id":' .. item.id)
-                if item.enchant then table.insert(parts, '"enchant":' .. item.enchant) end
-                if item.gems and #item.gems > 0 then table.insert(parts, '"gems":[' .. table.concat(item.gems, ",") .. "]") end
-            end
-            items[index] = "{" .. table.concat(parts, ",") .. "}"
-        end
-        table.insert(entries, Q(name) .. ':{"items":[' .. table.concat(items, ",") .. "]}")
-    end
-    if #entries == 0 then return nil, L["Save a gear set first."] end
-    return ns.Encoding.Encode('{"type":"gear","spec":' .. Q(spec) .. ',"entries":{' .. table.concat(entries, ",") .. "}}")
 end
