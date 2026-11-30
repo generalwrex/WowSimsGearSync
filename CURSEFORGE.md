@@ -7,6 +7,7 @@ Gear Sync doesn't score gear or guess at upgrades. The sim does that part, Gear 
 ## Sharing gear sets
 
 *   **Gear Finder:** every gear set and talent build other Gear Sync players share, as cards you can browse, search and sort. Pick one and it shows on a paper doll against your own gear: what you're wearing, what's in your bags or bank, what you're missing
+*   **Comments:** say something on anyone's shared set. The comments travel with the set, and the owner can clean them up
 *   **Share with** none, your guild, your party, both, or everyone on your faction. Keep any set to yourself with one click
 *   **Sim DPS on sets:** add the DPS the sim gave you, and it shows with the set. If a number looks off next to everyone else's with the same gear, Gear Sync tells you and you can sim it yourself
 *   **Talent builds:** share yours, see who runs the same talents, and learn a build with your unspent points

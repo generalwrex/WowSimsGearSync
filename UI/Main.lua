@@ -182,7 +182,16 @@ local function CreateSetsPage(page)
 
     local title = W.Text(page, "GameFontNormal")
     title:SetPoint("TOPLEFT", RIGHT_X, 0)
-    title:SetWidth(ns.DOLL_WIDTH)
+    title:SetWidth(ns.DOLL_WIDTH - 110)
+    title:SetWordWrap(false)
+    -- What others say about your shared set.
+    local commentsButton = W.Button(page, L["Comments"], 104, function()
+        if not selectedSet then return end
+        local name = selectedSet
+        local set = Sets.All()[name]
+        ns.ShowComments(ns.PlayerFullName(), set and not set.private and set.shareId or nil, name, function() return Sets.All()[name] end)
+    end)
+    commentsButton:SetPoint("TOPRIGHT", page, "TOPLEFT", RIGHT_X + ns.DOLL_WIDTH, 2)
     local description = W.Text(page, "GameFontHighlightSmall")
     description:SetPoint("TOPLEFT", RIGHT_X, -16)
     description:SetWidth(ns.DOLL_WIDTH)
@@ -258,6 +267,8 @@ local function CreateSetsPage(page)
                 ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
             doll:SetRows(rows)
             summary:SetText(SummaryText(rows, set.plan))
+            local n = ns.Comments.Count(set)
+            commentsButton:SetText(n > 0 and L["Comments (%d)"]:format(n) or L["Comments"])
             dpsLine:SetText(set.dps and ns.Dps.Text(set.dps, set.items, set.plan and set.plan.talents, set)
                 or ("|cff9d9d9d" .. L["No DPS yet: Edit to add what the sim says."] .. "|r"))
         else
@@ -271,6 +282,7 @@ local function CreateSetsPage(page)
         local on = selectedSet ~= nil
         for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton, linkButton }) do button:SetEnabled(on) end
         unequipButton:SetEnabled(true)
+        commentsButton:SetShown(on)
         barButton:SetEnabled(on and ns.EM.Available())
         linkButton:SetShown(ns.db.chatLinks and true or false)
         simButton:SetShown(ns.Exporter() ~= nil)

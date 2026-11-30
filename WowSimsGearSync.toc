@@ -24,6 +24,7 @@ Core\Batch.lua
 Core\Import.lua
 Core\Exporter.lua
 Core\Share.lua
+Core\Comments.lua
 UI\Widgets.lua
 UI\PaperDoll.lua
 UI\Need.lua
@@ -31,6 +32,7 @@ UI\Edit.lua
 UI\TalentView.lua
 UI\Plan.lua
 UI\Batch.lua
+UI\Comments.lua
 UI\Finder.lua
 UI\Inspect.lua
 UI\Tour.lua

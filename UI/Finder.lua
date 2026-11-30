@@ -704,6 +704,16 @@ function ns.CreateFinderPage(frame, size)
         page.Refresh()
     end)
     backButton:SetPoint("TOPRIGHT", page, "TOPLEFT", rightX + ns.DOLL_WIDTH, 2)
+    -- Comments on the picked set.
+    local commentsButton = W.Button(page, L["Comments"], 104, function()
+        if not current or current.mine then return end
+        local owner, id = current.owner, current.id
+        ns.ShowComments(owner, id, current.name, function()
+            local entry = ns.Share.Owners()[owner]
+            return entry and entry.sets and entry.sets[id]
+        end)
+    end)
+    commentsButton:SetPoint("RIGHT", backButton, "LEFT", -4, 0)
 
     function page.Refresh()
         local entries = Entries()
@@ -759,7 +769,7 @@ function ns.CreateFinderPage(frame, size)
             for _, check in ipairs(mineFrame.choices) do check:SetChecked((ns.db.share and ns.Share.Scope() or "none") == check.choice) end
             sendNow:SetEnabled(ns.db.share and true or false)
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton,
-                deleteButton, browse, backButton, simButton }) do
+                deleteButton, browse, backButton, simButton, commentsButton }) do
                 region:Hide()
             end
             return
@@ -787,9 +797,15 @@ function ns.CreateFinderPage(frame, size)
         local browsing = isSets and current == nil
         browse:SetShown(browsing)
         backButton:SetShown(isSets and current ~= nil)
-        title:SetWidth(isSets and current and ns.DOLL_WIDTH - 76 or ns.DOLL_WIDTH)
+        commentsButton:SetShown(isSets and current ~= nil and not current.mine)
+        if isSets and current and not current.mine then
+            local owner = ns.Share.Owners()[current.owner]
+            local n = ns.Comments.Count(owner and owner.sets and owner.sets[current.id])
+            commentsButton:SetText(n > 0 and L["Comments (%d)"]:format(n) or L["Comments"])
+        end
+        title:SetWidth(isSets and current and ns.DOLL_WIDTH - 184 or ns.DOLL_WIDTH)
         if browsing then
-            for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton, simButton }) do
+            for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton, simButton, commentsButton }) do
                 region:Hide()
             end
             FillBrowser(entries)

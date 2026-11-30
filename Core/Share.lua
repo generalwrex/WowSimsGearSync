@@ -11,6 +11,7 @@
 --     SI|id:rev#part|slot:id:enchant:gems,...               its items (several messages)
 --     SP|id|rev|dps|source|duration|fight                   the DPS the sim reported for it
 --     SX|id                                                 a set taken back
+--     SC, SM, SR                                            comments (Core/Comments.lua)
 --     BH|id|rev|class|talents|name|version                  a talent build
 --     BD|id|rev|description
 --     BX|id
@@ -274,6 +275,8 @@ local function SendSet(name)
         net.Send("SP", set.shareId, set.rev, ("%g"):format(set.dps.value), set.dps.source or "typed", set.dps.duration or "", Clean(set.dps.fight or "", 40))
     end
     net.SendList("SI", set.shareId .. ":" .. set.rev, list)
+    -- Its comments go along, so people who weren't around when they were written get them too.
+    if ns.Comments then ns.Comments.SendFor(set) end
 end
 
 local function SendBuild(name)
