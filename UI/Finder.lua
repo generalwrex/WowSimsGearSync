@@ -1,4 +1,4 @@
--- The Finder tab, the home of sharing: gear sets and talent builds other Gear Sync players share
+-- The Gear Finder tab, the home of sharing: gear sets and talent builds other Gear Sync players share
 -- (and your own builds), and "My sharing" with every sharing option and what of yours goes out.
 -- Search, keep to your class, and see each one against yourself: which items you already have
 -- (worn, bags, bank), how far your talents are from the build. Save one as your own, see what you'd
@@ -244,13 +244,30 @@ function ns.CreateFinderPage(frame, size)
         return check
     end
     MineCheck(L["Share my gear sets and talent builds"],
-        L["Other Gear Sync players on your faction see them in their Finder. Click a set or build on the left to keep it to yourself."],
+        L["Other Gear Sync players on your faction see them in their Gear Finder. Click a set or build on the left to keep it to yourself."],
         "share", function() ns.Share.SharingChanged() end)
+    -- Who they go to: one of four.
+    local scopeLabel = W.Text(mineFrame, "GameFontNormal", L["Share with"])
+    scopeLabel:SetPoint("TOPLEFT", 4, mineY + 2)
+    local SCOPE_TEXT = { everyone = L["Everyone"], guildparty = L["Guild and party"], guild = L["Guild only"], party = L["Party only"] }
+    for i, scope in ipairs(ns.Share.SCOPES) do
+        local check = W.Check(mineFrame, SCOPE_TEXT[scope], function() return ns.Share.Scope() == scope end, function()
+            ns.db.shareTo = scope
+            ns.Share.ScopeChanged()
+            page.Refresh()
+        end)
+        check:SetPoint("TOPLEFT", ((i - 1) % 2) * 170, mineY - 16 - math.floor((i - 1) / 2) * 24)
+        check:SetScript("OnShow", function(self) self:SetChecked(ns.Share.Scope() == scope) end)
+        mineFrame["scope" .. i] = check
+    end
+    local scopeHint = W.Text(mineFrame, "GameFontDisableSmall",
+        L["Everyone: all Gear Sync players on your faction. Party also means your raid. Guild or party sets reach them when you're together."])
+    scopeHint:SetPoint("TOPLEFT", 4, mineY - 66)
+    scopeHint:SetWidth(size.width - rightX - 10)
+    mineY = mineY - 96
     MineCheck(L["Find what others share"],
         L["Joins a hidden addon channel to hear everyone's shared sets and builds (it never shows in chat)."],
         "finder", function() if ns.Share.net then ns.Share.net.UpdateChannel() end end)
-    MineCheck(L["Send my gear when my group or guild asks"],
-        L["Only what you wear, only to your group or guild, from the Group tab's Ask buttons."], "shareGear")
     MineCheck(L["Gear set links in chat"],
         L["Link puts [WowSims: set name] in chat; other Gear Sync players click it to see the set."], "chatLinks")
     local mineStatus = W.Text(mineFrame, "GameFontHighlight")
@@ -351,7 +368,8 @@ function ns.CreateFinderPage(frame, size)
             local sets, builds = ns.Share.SharedCounts()
             local lines = {}
             if ns.db.share then
-                table.insert(lines, "|cff1eff00" .. L["Sharing %d sets and %d builds."]:format(sets, builds) .. "|r")
+                local SCOPE_TO = { everyone = L["everyone"], guildparty = L["your guild and party"], guild = L["your guild"], party = L["your party"] }
+                table.insert(lines, "|cff1eff00" .. L["Sharing %d sets and %d builds with %s."]:format(sets, builds, SCOPE_TO[ns.Share.Scope()]) .. "|r")
                 if ns.Share.lastSentAt then table.insert(lines, L["Last sent %s."]:format(ns.Ago(ns.Share.lastSentAt))) end
             else
                 table.insert(lines, "|cffffd100" .. L["Sharing is off: nobody sees your sets or builds."] .. "|r")
@@ -360,6 +378,7 @@ function ns.CreateFinderPage(frame, size)
             for _ in pairs(ns.Share.net and ns.Share.net.heard or {}) do heard = heard + 1 end
             table.insert(lines, L["Gear Sync players heard this session: %d"]:format(heard))
             mineStatus:SetText(table.concat(lines, "\n"))
+            for i = 1, #ns.Share.SCOPES do mineFrame["scope" .. i]:SetChecked(ns.Share.Scope() == ns.Share.SCOPES[i]) end
             sendNow:SetEnabled(ns.db.share and true or false)
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton }) do
                 region:Hide()

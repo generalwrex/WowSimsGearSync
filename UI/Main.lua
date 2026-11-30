@@ -1,4 +1,4 @@
--- The WoWSims Gear Sync window: Gear Sets, Import, Finder, Inspect, Group, Settings.
+-- The WoWSims Gear Sync window: Gear Sets, Import, Gear Finder, Inspect, Settings.
 -- Also the slash commands and the button on the character window.
 
 local ADDON, ns = ...
@@ -393,7 +393,7 @@ local function CreateSettingsPage(page)
     y = y - 8
     Header(L["Sharing"], 0, y)
     local shareNote = W.Text(page, "GameFontDisableSmall",
-        L["Every sharing option is on the Finder tab, under My sharing."])
+        L["Every sharing option is on the Gear Finder tab, under My sharing."])
     shareNote:SetPoint("TOPLEFT", 4, y - 18)
     shareNote:SetWidth(COL_W - 10)
     local shareButton = W.Button(page, L["Open My sharing"], 150, function() ns.ShowMySharing() end)
@@ -441,9 +441,9 @@ local function CreateSettingsPage(page)
         "|cffffd100/wsgs|r  " .. L["open this window"],
         "|cffffd100/wsgs save <name>|r  " .. L["save what you wear"],
         "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
-        "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r, |cffffd100group|r",
+        "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r",
         "|cffffd100/wsgs tour|r  " .. L["replay the tour"],
-        "|cffffd100/wsgs version|r  " .. L["who has Gear Sync"],
+        "|cffffd100/wsgs version|r  " .. L["who has which Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
     }, "\n"))
     commands:SetPoint("TOPLEFT", x, linkY - 42)
@@ -493,9 +493,8 @@ local function CreateWindow()
     local tabList = {
         { "sets", L["Gear Sets"], CreateSetsPage },
         { "import", L["Import"], CreateImportPage },
-        { "finder", L["Finder"], function(page) ns.CreateFinderPage(page, SIZE) end },
+        { "finder", L["Gear Finder"], function(page) ns.CreateFinderPage(page, SIZE) end },
         { "inspect", L["Inspect"], function(page) ns.CreateInspectPage(page, SIZE) end },
-        { "group", L["Group"], function(page) ns.CreateGroupPage(page, SIZE) end },
         { "settings", L["Settings"], CreateSettingsPage },
     }
     local previous
@@ -564,7 +563,6 @@ _G.WowSimsGearSync = {
     Net = function() return ns.Share and ns.Share.net end,
     Data = function() return ns.db end,
     Refresh = function() if ns.RefreshWindow then ns.RefreshWindow() end end,
-    ExpectAnswers = function() if ns.Share then ns.Share.ExpectAnswers() end end,
     Talents = function() return ns.Talents and ns.Talents.StringOf("player") end,
 }
 
@@ -627,14 +625,15 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
     command = (command or ""):lower()
     if command == "" then
         ns.Toggle()
-    elseif command == "import" or command == "inspect" or command == "settings" or command == "finder" or command == "group" then
+    elseif command == "import" or command == "inspect" or command == "settings" or command == "finder" then
         ns.Toggle(command)
     elseif command == "unequip" then
         if rest ~= "" then Sets.UnequipSet(rest) else Sets.Unequip() end
     elseif command == "version" then
-        ns.Share.WhoHas()
         ns.Print(L["You have %s."]:format(ns.VERSION), true)
-        ns.Toggle("group")
+        local list = ns.Share.Versions()
+        if #list == 0 then ns.Print(L["No other Gear Sync players heard yet this session."], true) end
+        for _, entry in ipairs(list) do ns.Print(("%s: %s"):format(ns.ShortName(entry.name), entry.version), true) end
     elseif command == "tour" then
         ns.Toggle("sets")
         ns.StartTour()
@@ -647,6 +646,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs group, /wsgs version, /wsgs tour, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs tour, /wsgs errors"], true)
     end
 end

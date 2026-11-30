@@ -1,7 +1,6 @@
--- The Inspect tab: your target's gear and talents, and gear your group or guild sent you (Group
--- tab). The last twenty people stay here (on this computer only). Save one as a gear set, see what
--- you'd still need for it, or view the talents. Inspecting uses the game's own inspect, so the
--- target has to be a player in inspect range; gear from the Group tab comes from anywhere.
+-- The Inspect tab: your target's gear and talents. The last twenty people stay here (on this
+-- computer only). Save one as a gear set, see what you'd still need for it, or view the talents.
+-- Inspecting uses the game's own inspect, so the target has to be a player in inspect range.
 --
 -- WowSimsGearSyncDB.inspects = { { name, class, level, at, items = { [slotId] = { id, enchant, gems, link } }, talents, source }, ... }
 
@@ -39,12 +38,7 @@ function ns.AddInspect(entry)
     selected = 1
 end
 
----Pick a player in the list by name (from the Group tab).
-function ns.SelectInspect(name)
-    for i, entry in ipairs(Entries()) do
-        if entry.name == name or entry.name:match("^%S+") == (name or ""):match("^[^%s%-]+") then selected = i return true end
-    end
-end
+
 
 local function ReadTarget(guid)
     if UnitGUID("target") ~= guid then return end
@@ -107,11 +101,11 @@ function ns.CreateInspectPage(frame, size)
 
     local inspectButton = W.Button(page, L["Inspect my target"], leftW, InspectTarget)
     inspectButton:SetPoint("TOPLEFT", 0, 0)
-    local hint = W.Text(page, "GameFontDisableSmall", L["Target a player close to you, then click. Gear from the Group tab shows up here too."])
+    local hint = W.Text(page, "GameFontDisableSmall", L["Target a player close to you, then click. Their gear stays on this computer."])
     hint:SetPoint("TOPLEFT", 0, -28)
     hint:SetWidth(leftW)
 
-    local listLabel = W.Text(page, "GameFontNormal", L["Inspected and sent"])
+    local listLabel = W.Text(page, "GameFontNormal", L["Last inspected"])
     listLabel:SetPoint("TOPLEFT", 0, -62)
     local labels = {}
     local list = W.List(page, leftW, height - 80 - 28, function(label)

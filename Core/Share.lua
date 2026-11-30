@@ -3,7 +3,9 @@
 -- the channel stay on your own faction (the game keeps them apart), and what arrives is kept per
 -- faction too, so an alt on the other faction never sees it.
 --
---   Shared sets and builds (setting "share", off by default; the Finder reads everyone's):
+--   Shared sets and builds (setting "share", off by default; the Gear Finder reads everyone's).
+--   They go to who "shareTo" says: "everyone" (guild, group and the hidden channel), "guildparty",
+--   "guild" or "party" (your group, raid or instance group).
 --     SH|id|rev|class|level|talents|count|name|version     a set's header
 --     SD|id|rev|description                                 its description
 --     SI|id:rev#part|slot:id:enchant:gems,...               its items (several messages)
@@ -12,12 +14,9 @@
 --     BD|id|rev|description
 --     BX|id
 --     SQ|version                                            "send me what you share" (after login)
---   Group (setting "shareGear", on): your worn gear when your group or guild asks.
---     GQ                                                    asked to the group or guild
---     GH|class|level|talents|count|name   GI|part|parts|items   whispered back to who asked
 --   Chat links: [WowSims: Set] in chat; clicking it asks the sender.
 --     LR|name    LH|name|class|talents|count|description    LI|name#part|parts|items   (whispers)
---   Versions: V|version (everyone), VQ (who has Gear Sync? answered with V by whisper).
+--   Versions: V|version (to guild, group and channel).
 
 local _, ns = ...
 local L = ns.L
@@ -31,14 +30,14 @@ local MAX_SETS, MAX_BUILDS = 10, 10      -- shared per player
 local KEEP_DAYS = 30                     -- shared sets of players not seen for this long are dropped
 local MAX_OWNERS = 400
 local CATCHUP_GAP = 600                  -- seconds between sending everything again when asked
-local ASK_WINDOW = 180                   -- seconds after asking that group answers are taken
+local PARTY_GAP = 60                     -- seconds between sending everything to a new group
 local LINK_FOR = 3600                    -- seconds a linked set can be asked for
 local CHUNK = 200
 
 local net
 local versions = {}      -- [sender] = version (this session)
 local lastAllAt = -CATCHUP_GAP
-local groupAskedAt = -ASK_WINDOW
+local partySentAt = -PARTY_GAP
 local linked = {}        -- [set name] = time linked
 local linkAsked = {}     -- [sender \t name] = time asked
 local partial = {}       -- [key] = { parts = {}, total, header }
@@ -211,6 +210,37 @@ end
 
 local function Sharing() return ns.db.share and true or false end
 
+Share.SCOPES = { "everyone", "guildparty", "guild", "party" }
+
+---Who your shares go to.
+function Share.Scope()
+    local scope = ns.db.shareTo
+    for _, known in ipairs(Share.SCOPES) do
+        if scope == known then return scope end
+    end
+    return "everyone"
+end
+
+---Run sends for each place your shares go: everywhere at once for "everyone", else the guild
+---and/or your group one at a time (net.onlyTo). Places you aren't part of are skipped.
+local function ForScope(fn, groupOnly)
+    local scope = Share.Scope()
+    if scope == "everyone" and not groupOnly then
+        fn()
+        return
+    end
+    local places = {}
+    if not groupOnly and scope ~= "party" and IsInGuild and IsInGuild() then table.insert(places, "GUILD") end
+    local group = ns.GroupChannel()
+    if group and (scope ~= "guild" or groupOnly) then table.insert(places, group) end
+    for _, place in ipairs(places) do
+        net.onlyTo = place
+        local ok, err = pcall(fn)
+        net.onlyTo = nil
+        if not ok then error(err, 0) end
+    end
+end
+
 local function SharedSetNames()
     local names = {}
     for _, name in ipairs(ns.Sets.Names()) do
@@ -255,13 +285,25 @@ function Share.SharedCounts()
     return #SharedSetNames(), #SharedBuildNames()
 end
 
+local function SendEverything()
+    for _, name in ipairs(SharedSetNames()) do SendSet(name) end
+    for _, name in ipairs(SharedBuildNames()) do SendBuild(name) end
+end
+
 ---Send everything you share (after login, and when someone new asks; at most every 10 minutes).
 function Share.SendAll(force)
     if not net or not Sharing() then return end
     if not force and GetTime() - lastAllAt < CATCHUP_GAP then return end
     lastAllAt = GetTime()
-    for _, name in ipairs(SharedSetNames()) do SendSet(name) end
-    for _, name in ipairs(SharedBuildNames()) do SendBuild(name) end
+    ForScope(SendEverything)
+end
+
+---You joined a group (or it changed): send your shares to it when they go to your group.
+local function SendToNewGroup()
+    if not net or not Sharing() or Share.Scope() == "guild" or not ns.GroupChannel() then return end
+    if GetTime() - partySentAt < PARTY_GAP then return end
+    partySentAt = GetTime()
+    ForScope(SendEverything, true)
 end
 
 ---A set was saved or edited.
@@ -271,28 +313,49 @@ function Share.SetChanged(name)
     set.rev = time()
     if not net or not Sharing() then return end
     if set.private then
-        if set.shareId then net.Send("SX", set.shareId) end
+        if set.shareId then ForScope(function() net.Send("SX", set.shareId) end) end
         return
     end
-    SendSet(name)
+    ForScope(function() SendSet(name) end)
 end
 
 function Share.SetRemoved(set)
-    if net and Sharing() and set and set.shareId then net.Send("SX", set.shareId) end
+    if net and Sharing() and set and set.shareId then ForScope(function() net.Send("SX", set.shareId) end) end
 end
 
 function Share.BuildChanged(name)
     if not net or not Sharing() then return end
     local build = ns.Builds.All()[name]
     if build and build.private then
-        if build.shareId then net.Send("BX", build.shareId) end
+        if build.shareId then ForScope(function() net.Send("BX", build.shareId) end) end
         return
     end
-    SendBuild(name)
+    ForScope(function() SendBuild(name) end)
 end
 
 function Share.BuildRemoved(build)
-    if net and Sharing() and build and build.shareId then net.Send("BX", build.shareId) end
+    if net and Sharing() and build and build.shareId then ForScope(function() net.Send("BX", build.shareId) end) end
+end
+
+---Take everything back, everywhere (sharing off, or who it goes to changed).
+local function TakeBack()
+    for _, name in ipairs(ns.Sets.Names()) do
+        local set = ns.Sets.All()[name]
+        if set.shareId then net.Send("SX", set.shareId) end
+    end
+    for _, name in ipairs(ns.Builds.Names()) do
+        local build = ns.Builds.All()[name]
+        if build.shareId then net.Send("BX", build.shareId) end
+    end
+end
+
+---Who your shares go to changed: take them back everywhere, then send to the new places.
+function Share.ScopeChanged()
+    if not net then return end
+    net.UpdateChannel()
+    if not Sharing() then return end
+    TakeBack()
+    Share.SendAll(true)
 end
 
 ---Sharing was turned on or off: send everything, or take it all back.
@@ -410,68 +473,7 @@ local function OnCatchUp()
     C_Timer.After(3 + math.random() * 10, function() Share.SendAll(false) end)
 end
 
--- Group: your worn gear when the group or guild asks ----------------------------------------------------
-
-local GROUP_SOURCES = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
-
----Ask the group (nil) or the guild ("GUILD") for everyone's gear.
-function Share.AskGroup(where)
-    if not net then return end
-    where = where or ns.GroupChannel()
-    if not where then
-        ns.Print(L["You're not in a group."], true)
-        return
-    end
-    if where == "GUILD" and not (IsInGuild and IsInGuild()) then
-        ns.Print(L["You're not in a guild."], true)
-        return
-    end
-    if GetTime() - groupAskedAt < 20 then
-        ns.Print(L["Please wait a few seconds before asking again."], true)
-        return
-    end
-    groupAskedAt = GetTime()
-    net.onlyTo = where
-    net.Send("GQ", tostring(math.random(1, 99999)))
-    net.Send("VQ", tostring(math.random(1, 99999)))
-    net.onlyTo = nil
-    ns.Print(L["Asked for everyone's gear. It shows up on the Inspect tab as it arrives."], true)
-end
-
----Take group answers for the next few minutes, as after asking (for tools that play messages).
-function Share.ExpectAnswers() groupAskedAt = GetTime() end
-
----Ask the group who has Gear Sync (answers fill the Group tab).
-function Share.WhoHas()
-    if not net then return end
-    local where = ns.GroupChannel()
-    if not where then return end
-    net.onlyTo = where
-    net.Send("VQ", tostring(math.random(1, 99999)))
-    net.onlyTo = nil
-end
-
-local function SendWornTo(target)
-    local items = {}
-    for _, slotId in ipairs(ns.SLOTS) do
-        local link = GetInventoryItemLink("player", slotId)
-        local id = link and ns.ItemId(link)
-        if id then
-            local enchant, gems = ns.LinkParts(link)
-            items[slotId] = { id = id, enchant = enchant, gems = gems }
-        end
-    end
-    local list = ItemsList(items)
-    local chunks = Chunks(list)
-    net.SendTo(target, "GH", select(2, UnitClass("player")), UnitLevel("player"), ns.Talents.StringOf("player") or "",
-        #list, ns.PlayerFullName())
-    for i, chunk in ipairs(chunks) do net.SendTo(target, "GI", i, #chunks, chunk) end
-end
-
-local function OnGroupAsk(sender, _, source)
-    if not GROUP_SOURCES[source] or not ns.db.shareGear then return end
-    SendWornTo(sender)
-end
+-- Putting split messages back together ---------------------------------------------------------------
 
 local function Assemble(key, part, total, chunk)
     part, total = tonumber(part), tonumber(total)
@@ -484,26 +486,6 @@ local function Assemble(key, part, total, chunk)
     end
     partial[key] = nil
     return entry, table.concat(entry.parts, ",")
-end
-
-local function OnGroupHeader(sender, f, source)
-    if source ~= "WHISPER" or GetTime() - groupAskedAt > ASK_WINDOW then return end
-    if not CLASSES[f[1] or ""] then return end
-    partial["G\t" .. sender] = { parts = {}, header = f }
-end
-
-local function OnGroupItems(sender, f, source)
-    if source ~= "WHISPER" then return end
-    local entry, joined = Assemble("G\t" .. sender, f[1], f[2], f[3])
-    if not entry then return end
-    local header = entry.header
-    local talents = header[3] ~= "" and header[3]:match("^[%d%-]+$") and header[3] or nil
-    local name = Clean(header[5] ~= "" and header[5] or ns.ShortName(sender), 48)
-    if ns.AddInspect then
-        ns.AddInspect({ name = name, class = header[1], level = tonumber(header[2]), at = time(),
-            items = ReadItems(joined), talents = talents, source = "group" })
-    end
-    Changed()
 end
 
 -- Chat links ---------------------------------------------------------------------------------------------
@@ -609,8 +591,17 @@ local function OnVersion(sender, f)
     Changed()
 end
 
-local function OnWhoHas(sender, _, source)
-    if GROUP_SOURCES[source] then net.SendTo(sender, "V", ns.VERSION) end
+
+---Everyone heard this session: { { name, version } }, newest version first.
+function Share.Versions()
+    local list = {}
+    for name, version in pairs(versions) do table.insert(list, { name = name, version = version }) end
+    table.sort(list, function(a, b)
+        local c = Share.CompareVersions(a.version, b.version)
+        if c ~= 0 then return c > 0 end
+        return a.name < b.name
+    end)
+    return list
 end
 
 ---The version a player runs, if they've said this session (any form of their name).
@@ -625,10 +616,14 @@ end
 -- Start -------------------------------------------------------------------------------------------------
 
 local lastGroupVersion = -60
+local wasInGroup = false
 local function GroupChanged()
-    if not net or GetTime() - lastGroupVersion < 15 then return end
     local where = ns.GroupChannel()
-    if not where then return end
+    local joined = where ~= nil and not wasInGroup
+    wasInGroup = where ~= nil
+    if not net or not where then return end
+    if joined then SendToNewGroup() end
+    if GetTime() - lastGroupVersion < 15 then return end
     lastGroupVersion = GetTime()
     net.onlyTo = where
     net.Send("V", ns.VERSION)
@@ -639,7 +634,7 @@ ns.OnReady(function()
     local db = ns.db
     if db.share == nil then db.share = false end
     if db.finder == nil then db.finder = true end
-    if db.shareGear == nil then db.shareGear = true end
+    if db.shareTo == nil then db.shareTo = "everyone" end
     if db.chatLinks == nil then db.chatLinks = true end
     if db.versionNotify == nil then db.versionNotify = true end
     Prune()
@@ -649,11 +644,12 @@ ns.OnReady(function()
     net = Net.New({
         prefix = "WSGearSync",
         channel = CHANNEL,
-        channelOn = function() return db.finder or db.share end,
+        -- The hidden channel: to find what others share, or to share with everyone.
+        channelOn = function() return db.finder or (db.share and Share.Scope() == "everyone") end,
         safely = ns.Safely,
         quietly = function(label, fn, ...) return pcall(fn, ...) end,
         print = function(text) ns.Print(text, true) end,
-        priorities = { V = 1, VQ = 1, GQ = 1, LR = 1, LH = 2, LI = 2, GH = 2, GI = 2, SQ = 2 },
+        priorities = { V = 1, LR = 1, LH = 2, LI = 2, SQ = 2 },
         versionText = function() return ns.VERSION end,
         onVersion = NoteVersion,
         myNames = function() return { ns.PlayerFullName(), (UnitName("player")) } end,
@@ -675,7 +671,7 @@ ns.OnReady(function()
             -- messages with nowhere to go are dropped: wait for it (a minute at most).
             local tries = 0
             local function Hello()
-                local wanted = db.finder or db.share
+                local wanted = db.finder or (db.share and Share.Scope() == "everyone")
                 if wanted and GetChannelName and GetChannelName(CHANNEL) == 0 and tries < 12 then
                     tries = tries + 1
                     C_Timer.After(5, Hello)
@@ -697,14 +693,10 @@ ns.OnReady(function()
     net.Handle("BD", OnBuildDescription)
     net.Handle("BX", OnBuildRemoved)
     net.Handle("SQ", OnCatchUp)
-    net.Handle("GQ", OnGroupAsk)
-    net.Handle("GH", OnGroupHeader)
-    net.Handle("GI", OnGroupItems)
     net.Handle("LR", OnLinkRequest)
     net.Handle("LH", OnLinkHeader)
     net.Handle("LI", OnLinkItems)
     net.Handle("V", OnVersion)
-    net.Handle("VQ", OnWhoHas)
     net.Start()
 
     if ChatFrame_AddMessageEventFilter then

@@ -29,7 +29,6 @@ UI\TalentView.lua
 UI\Plan.lua
 UI\Finder.lua
 UI\Inspect.lua
-UI\Group.lua
 UI\Tour.lua
 UI\Minimap.lua
 UI\Main.lua
