@@ -11,10 +11,14 @@ local STEPS = {
       text = L["Save what you're wearing as a set, then put it back on with Equip. Pick a set to see where each item is: worn, in your bags, in the bank or missing. Plan shows its talents and consumables."] },
     { tab = "import", title = L["From wowsims.com"],
       text = L["Plan your gear on wowsims.com, use Export, JSON, and paste it here. The sim's saved gear sets and talent builds (text starting with wowsims-saved) work too. Save it as a set to keep it."] },
+    { tab = "finder", title = L["Finder"],
+      text = L["Gear sets and talent builds other Gear Sync players share. Pick one to see it against your own gear and talents, save it as yours, or learn the build. Turn on sharing in Settings so others see yours."] },
     { tab = "inspect", title = L["Inspect"],
-      text = L["Target a player and inspect them to see their gear and talents. The last ten stay here."] },
+      text = L["Target a player and inspect them to see their gear and talents. Gear your group or guild sends you lands here too."] },
+    { tab = "group", title = L["Group"],
+      text = L["Who in your group has Gear Sync, and Ask my group / Ask my guild for everyone's gear, from anywhere."] },
     { tab = "settings", title = L["Settings"],
-      text = L["Turn the character window button, the minimap button and the gear checks on or off. That's it!"] },
+      text = L["Buttons, sharing, chat links and update notes, all on or off here, plus links and commands. That's it!"] },
 }
 
 local card, step

@@ -1,14 +1,15 @@
--- The Inspect tab: look at your target's gear and talents and keep the last ten you inspected (on
--- this computer only). Save one as a gear set, see what you'd still need for it, or view the talents.
--- Inspecting uses the game's own inspect, so the target has to be a player in inspect range.
+-- The Inspect tab: your target's gear and talents, and gear your group or guild sent you (Group
+-- tab). The last twenty people stay here (on this computer only). Save one as a gear set, see what
+-- you'd still need for it, or view the talents. Inspecting uses the game's own inspect, so the
+-- target has to be a player in inspect range; gear from the Group tab comes from anywhere.
 --
--- WowSimsGearSyncDB.inspects = { { name, class, level, at, items = { [slotId] = { id, enchant, gems, link } }, talents }, ... }
+-- WowSimsGearSyncDB.inspects = { { name, class, level, at, items = { [slotId] = { id, enchant, gems, link } }, talents, source }, ... }
 
 local _, ns = ...
 local L = ns.L
 local W = ns.W
 
-local KEEP = 10
+local KEEP = 20
 local pendingGUID
 local selected -- index in db.inspects
 local page
@@ -23,7 +24,26 @@ end
 
 local function Label(entry)
     local class = entry.class and ns.Plan.ClassName(entry.class) or "?"
-    return ("%s  |cff9d9d9d%s %s, %s|r"):format(entry.name, entry.level or "?", class, date("%m-%d %H:%M", entry.at or 0))
+    local tag = entry.source == "group" and ("|cff66b3ff" .. L["sent"] .. "|r ") or ""
+    return ("%s  %s|cff9d9d9d%s %s, %s|r"):format(entry.name, tag, entry.level or "?", class, date("%m-%d %H:%M", entry.at or 0))
+end
+
+---Keep an inspected (or sent) player at the top of the list, replacing their older entry.
+function ns.AddInspect(entry)
+    local list = Entries()
+    for i = #list, 1, -1 do
+        if list[i].name == entry.name then table.remove(list, i) end
+    end
+    table.insert(list, 1, entry)
+    while #list > KEEP do table.remove(list) end
+    selected = 1
+end
+
+---Pick a player in the list by name (from the Group tab).
+function ns.SelectInspect(name)
+    for i, entry in ipairs(Entries()) do
+        if entry.name == name or entry.name:match("^%S+") == (name or ""):match("^[^%s%-]+") then selected = i return true end
+    end
 end
 
 local function ReadTarget(guid)
@@ -38,19 +58,11 @@ local function ReadTarget(guid)
             count = count + 1
         end
     end
-    local entry = {
+    ns.AddInspect({
         name = UnitFullName("target") or "?", class = select(2, UnitClass("target")),
         level = UnitLevel("target"), at = time(), items = items,
-        talents = ns.Talents.StringOf("target"),
-    }
-    local list = Entries()
-    -- One entry per player: the newest replaces the old one.
-    for i = #list, 1, -1 do
-        if list[i].name == entry.name then table.remove(list, i) end
-    end
-    table.insert(list, 1, entry)
-    while #list > KEEP do table.remove(list) end
-    selected = 1
+        talents = ns.Talents.StringOf("target"), source = "inspect",
+    })
     return count
 end
 
@@ -95,11 +107,11 @@ function ns.CreateInspectPage(frame, size)
 
     local inspectButton = W.Button(page, L["Inspect my target"], leftW, InspectTarget)
     inspectButton:SetPoint("TOPLEFT", 0, 0)
-    local hint = W.Text(page, "GameFontDisableSmall", L["Target a player close to you, then click. Their gear stays on this computer."])
+    local hint = W.Text(page, "GameFontDisableSmall", L["Target a player close to you, then click. Gear from the Group tab shows up here too."])
     hint:SetPoint("TOPLEFT", 0, -28)
     hint:SetWidth(leftW)
 
-    local listLabel = W.Text(page, "GameFontNormal", L["Last inspected"])
+    local listLabel = W.Text(page, "GameFontNormal", L["Inspected and sent"])
     listLabel:SetPoint("TOPLEFT", 0, -62)
     local labels = {}
     local list = W.List(page, leftW, height - 80 - 28, function(label)
@@ -142,13 +154,13 @@ function ns.CreateInspectPage(frame, size)
         local entry = Entry()
         if not entry then return end
         ns.EditSetWindow(L["Save this as a gear set"], ns.Sets.FreeName(entry.name), L["Inspected %s"]:format(date("%Y-%m-%d", entry.at or 0)),
-            function(name, description)
+            function(name, description, private)
                 if ns.Sets.All()[name] then
                     ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                     return false
                 end
-                ns.Sets.SaveItems(name, entry.items, "inspect", description, { class = entry.class, talents = entry.talents })
-            end)
+                ns.Sets.SaveItems(name, entry.items, "inspect", description, { class = entry.class, talents = entry.talents }, private)
+            end, true)
     end)
     saveButton:SetPoint("TOPLEFT", rightX, buttonY)
     local needButton = W.Button(page, L["Still need"], 110, function()

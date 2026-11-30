@@ -16,7 +16,7 @@ local TREE_H = 22 + ROWS * STEP + 6
 local WIDTH = 3 * TREE_W + 2 * TREE_GAP + 36
 local HEIGHT = 30 + TREE_H + 38 + 50
 
-local frame, trees, builds, index, learnButton, prevButton, nextButton, legend
+local frame, trees, builds, index, learnButton, saveButton, prevButton, nextButton, legend
 
 local function CreateCell(parent)
     local cell = CreateFrame("Button", nil, parent)
@@ -149,6 +149,7 @@ local function Show()
         frame:SetStatus(status)
     end
     learnButton:SetShown(mine ~= nil)
+    saveButton:SetShown(build.class == nil or not ns.Plan.OtherClass({ class = build.class }))
     prevButton:SetShown(#builds > 1)
     nextButton:SetShown(#builds > 1)
 end
@@ -176,6 +177,13 @@ local function Create()
         GameTooltip:Show()
     end)
     learnButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    saveButton = W.Button(frame, L["Save as my build"], 130, function()
+        local build = builds[index]
+        ns.EditSetWindow(L["Save this build as yours"], build.name, "", function(name, description, private)
+            if not ns.Builds.Save(name, build.talents, build.class, description, private) then return false end
+        end, true)
+    end)
+    saveButton:SetPoint("LEFT", learnButton, "RIGHT", 6, 0)
     nextButton = W.Button(frame, L["Next"], 90, function()
         index = index % #builds + 1
         Show()

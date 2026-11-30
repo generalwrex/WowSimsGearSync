@@ -7,6 +7,7 @@
 --     description = "Raid night, fire build",          -- optional, the player's own note
 --     items = { [slotId] = { id, enchant, gems, link } }, -- link only when the item was in the game
 --     plan = { class, talents, professions, consumables, buffs }, -- see Core/Plan.lua; worn sets keep yours
+--     rev = time(), shareId = "a1b2c3", private = true|nil,        -- sharing (Core/Share.lua)
 -- }
 
 local DESCRIPTION_MAX = 200
@@ -49,7 +50,7 @@ end
 
 ---Save what's worn now as a set, replacing one of the same name.
 ---@return string|nil name
-function Sets.SaveWorn(name, description)
+function Sets.SaveWorn(name, description, private)
     name = CleanName(name)
     if not name then return nil end
     local items, count = {}, 0
@@ -62,9 +63,13 @@ function Sets.SaveWorn(name, description)
         end
     end
     local replaced = Sets.All()[name] ~= nil
+    local old = Sets.All()[name]
     Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description),
-        plan = ns.Plan and ns.Plan.Mine() or nil }
+        plan = ns.Plan and ns.Plan.Mine() or nil, shareId = old and old.shareId }
+    if private == nil then private = old and old.private end
+    Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
+    if ns.Share then ns.Share.SetChanged(name) end
     return name
 end
 
@@ -72,7 +77,7 @@ end
 ---@param items table<integer, table> slotId -> { id, enchant, link }
 ---@return string|nil name
 ---@param plan table|nil the plan's extras (Core/Plan.lua)
-function Sets.SaveItems(name, items, source, description, plan)
+function Sets.SaveItems(name, items, source, description, plan, private)
     name = CleanName(name)
     if not name then return nil end
     local copy, count = {}, 0
@@ -82,21 +87,35 @@ function Sets.SaveItems(name, items, source, description, plan)
         count = count + 1
     end
     local replaced = Sets.All()[name] ~= nil
+    local old = Sets.All()[name]
     Sets.All()[name] = { saved = time(), source = source or "sim", items = copy, description = CleanDescription(description),
-        plan = plan }
+        plan = plan, shareId = old and old.shareId }
+    if private == nil then private = old and old.private end
+    Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
+    if ns.Share then ns.Share.SetChanged(name) end
     return name
 end
 
 function Sets.Delete(name)
-    if Sets.All()[name] then
+    local set = Sets.All()[name]
+    if set then
         Sets.All()[name] = nil
         ns.Print(L["Deleted \"%s\"."]:format(name))
+        if ns.Share then ns.Share.SetRemoved(set) end
     end
 end
 
+---Keep a set to yourself (true) or share it when sharing is on (false).
+function Sets.SetPrivate(name, private)
+    local set = Sets.All()[name]
+    if not set then return end
+    set.private = private and true or nil
+    if ns.Share then ns.Share.SetChanged(name) end
+end
+
 ---Change a set's name and description. Returns the (new) name, or nil if it can't.
-function Sets.Edit(old, new, description)
+function Sets.Edit(old, new, description, private)
     new = CleanName(new)
     local all = Sets.All()
     if not new or not all[old] then return nil end
@@ -106,7 +125,9 @@ function Sets.Edit(old, new, description)
     end
     local set = all[old]
     set.description = CleanDescription(description)
+    if private ~= nil then set.private = private and true or nil end
     if new ~= old then all[new], all[old] = set, nil end
+    if ns.Share then ns.Share.SetChanged(new) end
     return new
 end
 

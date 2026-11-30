@@ -1,5 +1,5 @@
--- The WoWSims Gear Sync window: Gear Sets, From wowsims.com, Inspect, Settings. Also the slash
--- commands and the button on the character window.
+-- The WoWSims Gear Sync window: Gear Sets, From wowsims.com, Finder, Inspect, Group, Settings.
+-- Also the slash commands and the button on the character window.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -90,12 +90,12 @@ end
 
 local function CreateSetsPage(page)
     local saveButton = W.Button(page, L["Save what I'm wearing"], LEFT_W, function()
-        ns.EditSetWindow(L["Save what you're wearing as a gear set"], "", "", function(name, description)
+        ns.EditSetWindow(L["Save what you're wearing as a gear set"], "", "", function(name, description, private)
             if Sets.All()[name] then
                 ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                 return false
             end
-            selectedSet = Sets.SaveWorn(name, description)
+            selectedSet = Sets.SaveWorn(name, description, private)
             Refresh()
         end)
     end)
@@ -118,12 +118,12 @@ local function CreateSetsPage(page)
         local set = selectedSet and Sets.All()[selectedSet]
         if not set then return end
         local old = selectedSet
-        ns.EditSetWindow(L["Edit \"%s\""]:format(old), old, set.description, function(name, description)
-            local new = Sets.Edit(old, name, description)
+        ns.EditSetWindow(L["Edit \"%s\""]:format(old), old, set.description, function(name, description, private)
+            local new = Sets.Edit(old, name, description, private)
             if not new then return false end
             selectedSet = new
             Refresh()
-        end)
+        end, set.private)
     end)
     editButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
     local deleteButton = W.Button(page, L["Delete"], 97, function()
@@ -162,23 +162,34 @@ local function CreateSetsPage(page)
     summary:SetWidth(ns.DOLL_WIDTH)
 
     local buttonY = -(PAGE_H - 22)
-    local equipButton = W.Button(page, L["Equip"], 94, function()
+    local equipButton = W.Button(page, L["Equip"], 74, function()
         if selectedSet then Sets.Equip(selectedSet) end
     end)
     equipButton:SetPoint("TOPLEFT", RIGHT_X, buttonY)
-    local needButton = W.Button(page, L["Still need"], 94, function()
+    local needButton = W.Button(page, L["Still need"], 74, function()
         if selectedSet then ns.ShowStillNeed(Sets.Rows(selectedSet), selectedSet, Sets.All()[selectedSet].plan) end
     end)
     needButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
-    local planButton = W.Button(page, L["Plan"], 94, function()
+    local planButton = W.Button(page, L["Plan"], 74, function()
         if selectedSet then ns.ShowPlan(selectedSet, Sets.All()[selectedSet].plan) end
     end)
     planButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
     PlanTooltip(planButton)
-    local simButton = W.Button(page, L["Sim it"], 94, function()
+    local linkButton = W.Button(page, L["Link"], 74, function()
+        if selectedSet then ns.Share.LinkSet(selectedSet) end
+    end)
+    linkButton:SetPoint("LEFT", planButton, "RIGHT", 6, 0)
+    linkButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Link"])
+        GameTooltip:AddLine(L["Puts [WowSims: set name] in your chat box. Other Gear Sync players can click it to see the set."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    linkButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local simButton = W.Button(page, L["Sim it"], 74, function()
         if selectedSet then ns.SimRows(Sets.Rows(selectedSet), selectedSet) end
     end)
-    simButton:SetPoint("LEFT", planButton, "RIGHT", 6, 0)
+    simButton:SetPoint("LEFT", linkButton, "RIGHT", 6, 0)
     SimTooltip(simButton)
 
     function page.Refresh()
@@ -190,8 +201,9 @@ local function CreateSetsPage(page)
             local set = Sets.All()[selectedSet]
             local rows = Sets.Rows(selectedSet)
             local from = (set.source == "sim" and L["from wowsims.com"]) or (set.source == "inspect" and L["from an inspect"])
-                or L["saved from what you wore"]
-            title:SetText(("%s  |cff9d9d9d%s, %s|r"):format(selectedSet, from, date("%Y-%m-%d", set.saved or 0)))
+                or (set.source == "shared" and L["shared by someone"]) or L["saved from what you wore"]
+            local shared = ns.db.share and not set.private and ("  |cff66b3ff" .. L["shared"] .. "|r") or ""
+            title:SetText(("%s  |cff9d9d9d%s, %s|r%s"):format(selectedSet, from, date("%Y-%m-%d", set.saved or 0), shared))
             description:SetText(set.description and ("|cffd8c8a0" .. set.description .. "|r") or
                 ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
             doll:SetRows(rows)
@@ -204,7 +216,8 @@ local function CreateSetsPage(page)
             summary:SetText(problems and ("|cffffd100" .. problems .. "|r") or "")
         end
         local on = selectedSet ~= nil
-        for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton }) do button:SetEnabled(on) end
+        for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton, linkButton }) do button:SetEnabled(on) end
+        linkButton:SetShown(ns.db.chatLinks and true or false)
         sendButton:SetEnabled(#names > 0)
         simButton:SetShown(ns.Exporter() ~= nil)
         simButton:SetEnabled(on)
@@ -281,12 +294,12 @@ local function CreateImportPage(page)
     local saveButton = W.Button(page, L["Save as gear set"], 130, function()
         if not imported then return end
         local items, plan = imported.items, imported.plan
-        ns.EditSetWindow(L["Save this as a gear set"], imported.name, "", function(name, description)
+        ns.EditSetWindow(L["Save this as a gear set"], imported.name, imported.description or "", function(name, description, private)
             if Sets.All()[name] then
                 ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                 return false
             end
-            selectedSet = Sets.SaveItems(name, items, "sim", description, plan)
+            selectedSet = Sets.SaveItems(name, items, imported.source or "sim", description, plan, private)
         end)
     end)
     saveButton:SetPoint("TOPLEFT", RIGHT_X, -(PAGE_H - 22))
@@ -319,50 +332,121 @@ end
 
 -- Settings --------------------------------------------------------------------
 
+local LINKS = {
+    { L["The simulator"], "https://www.wowsims.com/forever/" },
+    { L["Chat with us (WowSims Discord)"], "https://discord.gg/N9ZgAMXQ3p" },
+}
+
 local function CreateSettingsPage(page)
+    local COL_W = 300
     local y = 0
-    local function Check(text, key, after)
-        local check = W.Check(page, text, function() return ns.db[key] end, function(value)
+    local function Header(text, x, atY)
+        local header = W.Text(page, "GameFontNormal", text)
+        header:SetPoint("TOPLEFT", x, atY)
+        return header
+    end
+    local function Check(text, get, set)
+        local check = W.Check(page, text, get, set)
+        check:SetPoint("TOPLEFT", 0, y)
+        y = y - 24
+        return check
+    end
+    local function DbCheck(text, key, after)
+        return Check(text, function() return ns.db[key] end, function(value)
             ns.db[key] = value
             if after then after(value) end
         end)
-        check:SetPoint("TOPLEFT", 0, y)
-        y = y - 28
-        return check
     end
-    Check(L["Button on the character window"], "charButton", function() ns.UpdateCharButton() end)
-    Check(L["Chat messages when saving and equipping"], "chat")
-    Check(L["Remember what's in your bank (shows \"in your bank\" when it's closed)"], "bankMemory")
-    Check(L["Point out missing enchants and empty sockets on what you wear"], "checkGear", function() Refresh() end)
-    local minimapCheck = W.Check(page, L["Minimap button"], function() return ns.db.minimap.show end, function(value)
+
+    Header(L["General"], 0, y)
+    y = y - 18
+    DbCheck(L["Button on the character window"], "charButton", function() ns.UpdateCharButton() end)
+    Check(L["Minimap button"], function() return ns.db.minimap.show end, function(value)
         ns.db.minimap.show = value
         ns.UpdateMinimapButton()
     end)
-    minimapCheck:SetPoint("TOPLEFT", 0, y)
-    y = y - 34
+    DbCheck(L["Chat messages when saving and equipping"], "chat")
+    DbCheck(L["Remember what's in your bank"], "bankMemory")
+    DbCheck(L["Point out missing enchants and sockets"], "checkGear", function() Refresh() end)
+
+    y = y - 8
+    Header(L["Sharing"], 0, y)
+    y = y - 18
+    DbCheck(L["Share my gear sets and talent builds"], "share", function() ns.Share.SharingChanged() end)
+    DbCheck(L["Find what others share (Finder tab)"], "finder", function()
+        if ns.Share.net then ns.Share.net.UpdateChannel() end
+        Refresh()
+    end)
+    DbCheck(L["Send my gear when my group or guild asks"], "shareGear")
+    DbCheck(L["Gear set links in chat"], "chatLinks")
+    DbCheck(L["Tell me when a newer Gear Sync is out"], "versionNotify")
+    local shareNote = W.Text(page, "GameFontDisableSmall",
+        L["Shared sets go to other Gear Sync players on your faction through hidden addon messages, never chat. Untick \"Share this one\" on a set to keep it to yourself."])
+    shareNote:SetPoint("TOPLEFT", 4, y - 2)
+    shareNote:SetWidth(COL_W - 10)
+    y = y - 48
+
     local tourButton = W.Button(page, L["Replay the tour"], 150, function() ns.StartTour() end)
     tourButton:SetPoint("TOPLEFT", 0, y)
-    y = y - 22
 
-    local exporterLine = W.Text(page, "GameFontHighlightSmall")
-    exporterLine:SetPoint("TOPLEFT", 0, y - 12)
-    exporterLine:SetWidth(PAGE_W - 10)
+    -- About, on the right.
+    local x = COL_W + 16
+    local aboutW = PAGE_W - x
+    Header(L["About"], x, 0)
+    local versionLine = W.Text(page, "GameFontHighlight")
+    versionLine:SetPoint("TOPLEFT", x, -18)
+    versionLine:SetWidth(aboutW)
+    local newerLine = W.Text(page, "GameFontHighlightSmall")
+    newerLine:SetPoint("TOPLEFT", x, -34)
+    newerLine:SetWidth(aboutW)
     local about = W.Text(page, "GameFontDisableSmall",
-        L["WoWSims Gear Sync %s. Saves and equips gear sets, and brings gear planned on wowsims.com into the game. Finding upgrades stays on the site."]:format(ns.VERSION))
-    about:SetPoint("TOPLEFT", 0, y - 40)
+        L["Saves and equips gear sets, brings what you planned on wowsims.com into the game (gear, talents, consumables), and shares sets and builds with other players. Finding upgrades stays on the site."])
+    about:SetPoint("TOPLEFT", x, -50)
+    about:SetWidth(aboutW)
+    local exporterLine = W.Text(page, "GameFontHighlightSmall")
+    exporterLine:SetPoint("TOPLEFT", x, -100)
+    exporterLine:SetWidth(aboutW)
+
+    Header(L["Links"], x, -124)
+    local linkY = -142
+    for _, link in ipairs(LINKS) do
+        local button = CreateFrame("Button", nil, page)
+        button:SetSize(aboutW, 16)
+        button:SetPoint("TOPLEFT", x, linkY)
+        local text = W.Text(button, "GameFontHighlightSmall", "|cff00ccff" .. link[1] .. "|r")
+        text:SetPoint("LEFT", 0, 0)
+        button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        button:SetScript("OnClick", function() W.ShowText(link[1], link[2]) end)
+        linkY = linkY - 18
+    end
+    local linkHint = W.Text(page, "GameFontDisableSmall", L["Click a link to copy it."])
+    linkHint:SetPoint("TOPLEFT", x, linkY - 2)
+
+    Header(L["Commands"], x, linkY - 24)
     local commands = W.Text(page, "GameFontHighlightSmall", table.concat({
         "|cffffd100/wsgs|r  " .. L["open this window"],
         "|cffffd100/wsgs save <name>|r  " .. L["save what you wear"],
         "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
-        "|cffffd100/wsgs import|r, |cffffd100/wsgs inspect|r  " .. L["open those tabs"],
+        "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r, |cffffd100group|r",
         "|cffffd100/wsgs tour|r  " .. L["replay the tour"],
+        "|cffffd100/wsgs version|r  " .. L["who has Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
     }, "\n"))
-    commands:SetPoint("TOPLEFT", 0, y - 80)
-    commands:SetWidth(PAGE_W - 10)
-    about:SetWidth(PAGE_W - 10)
+    commands:SetPoint("TOPLEFT", x, linkY - 42)
+    commands:SetWidth(aboutW)
+    local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local author = getMeta and getMeta(ADDON, "Author")
+    local credits = W.Text(page, "GameFontDisableSmall", L["Made by %s"]:format(author or "generalwrex"))
+    credits:SetPoint("TOPLEFT", x, linkY - 142)
+    credits:SetWidth(aboutW)
 
     function page.Refresh()
+        versionLine:SetText(L["WoWSims Gear Sync %s"]:format(ns.VERSION))
+        if ns.Share.newer and ns.Share.CompareVersions(ns.Share.newer, ns.VERSION) > 0 then
+            newerLine:SetText("|cff1eff00" .. L["Version %s is out. Update it from CurseForge."]:format(ns.Share.newer) .. "|r")
+        else
+            newerLine:SetText("|cff9d9d9d" .. L["You have the newest version we've seen."] .. "|r")
+        end
         if ns.Exporter() then
             exporterLine:SetText("|cff1eff00" .. L["WowSims exporter found: Sim it buttons are on."] .. "|r")
         else
@@ -395,7 +479,9 @@ local function CreateWindow()
     local tabList = {
         { "sets", L["Gear Sets"], CreateSetsPage },
         { "import", L["From wowsims.com"], CreateImportPage },
+        { "finder", L["Finder"], function(page) ns.CreateFinderPage(page, SIZE) end },
         { "inspect", L["Inspect"], function(page) ns.CreateInspectPage(page, SIZE) end },
+        { "group", L["Group"], function(page) ns.CreateGroupPage(page, SIZE) end },
         { "settings", L["Settings"], CreateSettingsPage },
     }
     local previous
@@ -431,6 +517,14 @@ end
 
 function ns.TabButtons() return tabs end
 
+---Show gear that came from somewhere else (a chat link) on the From wowsims.com tab.
+---@param result table { items, name, plan, description }
+function ns.ShowImported(result)
+    result.source = result.source or "shared"
+    imported = result
+    ns.Toggle("import")
+end
+
 function ns.Toggle(tab)
     if not frame then CreateWindow() end
     if tab then current = tab end
@@ -448,9 +542,14 @@ function ns.Toggle(tab)
 end
 
 -- For other addons (the WowSims exporter can offer a button that opens us). Nothing else is global.
+-- For tools: Net() is the addon-message net (its log, queue and stats, and OnAddonMessage to
+-- play a message as if it was heard), Data() the saved data.
 _G.WowSimsGearSync = {
     Open = function(tab) ns.Toggle(tab or "sets") end,
     version = ns.VERSION,
+    Net = function() return ns.Share and ns.Share.net end,
+    Data = function() return ns.db end,
+    Refresh = function() if ns.RefreshWindow then ns.RefreshWindow() end end,
 }
 
 -- Character window button --------------------------------------------------------
@@ -512,8 +611,12 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
     command = (command or ""):lower()
     if command == "" then
         ns.Toggle()
-    elseif command == "import" or command == "inspect" or command == "settings" then
+    elseif command == "import" or command == "inspect" or command == "settings" or command == "finder" or command == "group" then
         ns.Toggle(command)
+    elseif command == "version" then
+        ns.Share.WhoHas()
+        ns.Print(L["You have %s."]:format(ns.VERSION), true)
+        ns.Toggle("group")
     elseif command == "tour" then
         ns.Toggle("sets")
         ns.StartTour()
@@ -526,6 +629,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs import, /wsgs inspect, /wsgs tour, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs import, /wsgs finder, /wsgs inspect, /wsgs group, /wsgs version, /wsgs tour, /wsgs errors"], true)
     end
 end

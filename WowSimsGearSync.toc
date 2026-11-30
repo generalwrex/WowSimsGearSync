@@ -1,13 +1,14 @@
 ## Interface: 16001
 ## Title: WoWSims Gear Sync
-## Notes: Save, compare and equip gear sets, and bring gear, talents and consumables you planned on wowsims.com into the game.
+## Notes: Save, compare and equip gear sets, bring what you planned on wowsims.com into the game, and share sets and talent builds with other players.
 ## Author: generalwrex(Natop)
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariables: WowSimsGearSyncDB
 ## IconTexture: Interface\Icons\INV_Chest_Plate16
 ## Category: Inventory
 ## OptionalDeps: WowSimsExporter
 
+Libs\MortarStack\MortarStack.xml
 Core\Init.lua
 Core\Json.lua
 Core\Encoding.lua
@@ -16,15 +17,19 @@ Core\Talents.lua
 Core\TalentTrees.lua
 Core\Plan.lua
 Core\Sets.lua
+Core\Builds.lua
 Core\Import.lua
 Core\Exporter.lua
+Core\Share.lua
 UI\Widgets.lua
 UI\PaperDoll.lua
 UI\Need.lua
 UI\Edit.lua
 UI\TalentView.lua
 UI\Plan.lua
+UI\Finder.lua
 UI\Inspect.lua
+UI\Group.lua
 UI\Tour.lua
 UI\Minimap.lua
 UI\Main.lua

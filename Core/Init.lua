@@ -42,12 +42,28 @@ function ns.Safely(label, fn, ...)
     return ok
 end
 
----"First Surname-Realm" for the logged in character (Forever names have a surname).
+---"First Surname" for the logged in character (Forever names have a surname).
+---@return string
+function ns.PlayerFullName()
+    local first, surname = UnitName("player")
+    return (surname and surname ~= "") and (first .. " " .. surname) or first
+end
+
+---"First Surname-Realm", for per-character saved data.
 ---@return string
 function ns.CharacterKey()
-    local first, surname = UnitName("player")
-    local name = (surname and surname ~= "") and (first .. " " .. surname) or first
-    return name .. "-" .. (GetRealmName() or "")
+    return ns.PlayerFullName() .. "-" .. (GetRealmName() or "")
+end
+
+---The addon channel for your current group, or nil when you're not in one.
+function ns.GroupChannel()
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    if IsInGroup and IsInGroup() then return "PARTY" end
+end
+
+function ns.ShortName(name)
+    return (Ambiguate and Ambiguate(name, "short")) or name
 end
 
 ---Get a subtable, creating it if needed.
