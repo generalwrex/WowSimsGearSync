@@ -9,6 +9,7 @@
 --     SH|id|rev|class|level|talents|count|name|version     a set's header
 --     SD|id|rev|description                                 its description
 --     SI|id:rev#part|slot:id:enchant:gems,...               its items (several messages)
+--     SP|id|rev|dps|source|duration|fight                   the DPS the sim reported for it
 --     SX|id                                                 a set taken back
 --     BH|id|rev|class|talents|name|version                  a talent build
 --     BD|id|rev|description
@@ -176,6 +177,7 @@ function Share.SharedSets()
         for id, set in pairs(owner.sets or {}) do
             if set.count and Count(set.items) >= set.count and set.name then
                 table.insert(list, { owner = ownerName, id = id, name = set.name, description = set.description, rev = set.rev,
+                    dps = set.dps, token = ownerName .. "	" .. id,
                     class = set.class, level = set.level, talents = set.talents, items = set.items,
                     count = set.count, seen = owner.seen, version = owner.version })
             end
@@ -268,6 +270,9 @@ local function SendSet(name)
     net.Send("SH", set.shareId, set.rev, plan.class or select(2, UnitClass("player")), UnitLevel("player"),
         plan.talents or "", #list, Clean(name, 48), ns.VERSION)
     if set.description then net.Send("SD", set.shareId, set.rev, Clean(set.description, 200)) end
+    if set.dps then
+        net.Send("SP", set.shareId, set.rev, ("%g"):format(set.dps.value), set.dps.source or "typed", set.dps.duration or "", Clean(set.dps.fight or "", 40))
+    end
     net.SendList("SI", set.shareId .. ":" .. set.rev, list)
 end
 
@@ -408,6 +413,17 @@ local function OnSetDescription(sender, f)
     local set = owner and owner.sets[f[1] or ""]
     if set and set.rev == tonumber(f[2]) then
         set.description = f[3] and f[3] ~= "" and Clean(f[3], 200) or nil
+        Changed()
+    end
+end
+
+local function OnSetDps(sender, f)
+    local owner = Owners()[sender]
+    local set = owner and owner.sets[f[1] or ""]
+    local value = tonumber(f[3])
+    if set and set.rev == tonumber(f[2]) and value and value > 0 and value <= 100000 then
+        set.dps = { value = value, source = f[4] == "batch" and "batch" or "typed", duration = tonumber(f[5]),
+            fight = f[6] and f[6] ~= "" and Clean(f[6], 40) or nil }
         Changed()
     end
 end
@@ -657,7 +673,7 @@ ns.OnReady(function()
         isSelfEcho = function(kind, fields)
             local id = fields[1]
             if kind == "SI" then id = (id or ""):match("^(%w+):") end
-            if not id or not (kind == "SH" or kind == "SD" or kind == "SI" or kind == "SX") and not (kind == "BH" or kind == "BD" or kind == "BX") then
+            if not id or not (kind == "SH" or kind == "SD" or kind == "SP" or kind == "SI" or kind == "SX") and not (kind == "BH" or kind == "BD" or kind == "BX") then
                 return false
             end
             local list = (kind:sub(1, 1) == "S") and ns.Sets.All() or ns.Builds.All()
@@ -687,6 +703,7 @@ ns.OnReady(function()
     Share.net = net
     net.Handle("SH", OnSetHeader)
     net.Handle("SD", OnSetDescription)
+    net.Handle("SP", OnSetDps)
     net.Handle("SI", OnSetItems)
     net.Handle("SX", OnSetRemoved)
     net.Handle("BH", OnBuild)

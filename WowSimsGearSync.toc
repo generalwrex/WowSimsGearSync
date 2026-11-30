@@ -18,6 +18,7 @@ Core\TalentTrees.lua
 Core\Plan.lua
 Core\Sets.lua
 Core\Builds.lua
+Core\Dps.lua
 Core\Batch.lua
 Core\Import.lua
 Core\Exporter.lua

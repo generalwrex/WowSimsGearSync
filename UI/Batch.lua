@@ -145,13 +145,18 @@ local function Create()
         local result = Result()
         if not result then return end
         ns.EditSetWindow(L["Save this as a gear set"], ns.Sets.FreeName(ns.Batch.Name(result)),
-            L["Batch #%d: %+.1f%% (%s)"]:format(result.rank, result.diffPct, Encounter().name), function(name, description, private)
+            L["Batch #%d: %+.1f%% (%s)"]:format(result.rank, result.diffPct, Encounter().name), function(name, description, private, dps, fight)
                 if ns.Sets.All()[name] then
                     ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                     return false
                 end
-                ns.Sets.SaveItems(name, result.items, "sim", description, { talents = result.talents, class = select(2, UnitClass("player")) }, private)
-            end, true)
+                local saved = ns.Sets.SaveItems(name, result.items, "sim", description, { talents = result.talents, class = select(2, UnitClass("player")) }, private)
+                if saved and dps then
+                    -- The sim's own number stays "from the sim's Batch"; a changed one is typed.
+                    local same = math.floor((tonumber(dps) or -1) + 0.5) == math.floor(result.dps + 0.5)
+                    ns.Sets.SetDps(saved, dps, fight, same and "batch" or "typed", same and Encounter().duration or nil)
+                end
+            end, true, { value = result.dps, fight = Encounter().name, items = result.items, talents = result.talents })
     end)
     save:SetPoint("LEFT", talents, "RIGHT", 6, 0)
     frame.buttons = { equip, need, talents, save }

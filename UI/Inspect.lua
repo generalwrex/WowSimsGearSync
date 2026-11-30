@@ -148,13 +148,14 @@ function ns.CreateInspectPage(frame, size)
         local entry = Entry()
         if not entry then return end
         ns.EditSetWindow(L["Save this as a gear set"], ns.Sets.FreeName(entry.name), L["Inspected %s"]:format(date("%Y-%m-%d", entry.at or 0)),
-            function(name, description, private)
+            function(name, description, private, dps, fight)
                 if ns.Sets.All()[name] then
                     ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                     return false
                 end
-                ns.Sets.SaveItems(name, entry.items, "inspect", description, { class = entry.class, talents = entry.talents }, private)
-            end, true)
+                local saved = ns.Sets.SaveItems(name, entry.items, "inspect", description, { class = entry.class, talents = entry.talents }, private)
+                if saved and dps then ns.Sets.SetDps(saved, dps, fight, "typed") end
+            end, true, { items = entry.items, talents = entry.talents })
     end)
     saveButton:SetPoint("TOPLEFT", rightX, buttonY)
     local needButton = W.Button(page, L["Still need"], 110, function()

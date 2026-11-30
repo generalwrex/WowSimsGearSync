@@ -106,6 +106,31 @@ function Sets.Delete(name)
     end
 end
 
+---Set (or clear, with no value) the DPS the sim reported for a set. A number that's the same as
+---before keeps where it came from (the sim's Batch stays Batch).
+---@return boolean ok, string|nil why not
+function Sets.SetDps(name, value, fight, source, duration)
+    local set = Sets.All()[name]
+    if not set then return false end
+    local old = set.dps
+    if old and tonumber(value) and math.floor(tonumber(value) + 0.5) == math.floor(old.value + 0.5)
+        and strtrim(tostring(fight or "")) == (old.fight or "") then
+        return true
+    end
+    if value == nil or strtrim(tostring(value)) == "" then
+        if set.dps then
+            set.dps = nil
+            if ns.Share then ns.Share.SetChanged(name) end
+        end
+        return true
+    end
+    local dps, why = ns.Dps.Make(value, fight, source, set.items, set.plan and set.plan.talents, duration)
+    if not dps then return false, why end
+    set.dps = dps
+    if ns.Share then ns.Share.SetChanged(name) end
+    return true
+end
+
 ---Keep a set to yourself (true) or share it when sharing is on (false).
 function Sets.SetPrivate(name, private)
     local set = Sets.All()[name]

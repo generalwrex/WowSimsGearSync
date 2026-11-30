@@ -67,14 +67,20 @@ local function PlanTooltip(button)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function WornRows()
+---What you wear, as set items.
+local function WornItems()
     local items = {}
     for _, slotId in ipairs(ns.SLOTS) do
         local link = GetInventoryItemLink("player", slotId)
-        if link then items[slotId] = { id = ns.ItemId(link), link = link } end
+        if link then
+            local enchant, gems = ns.LinkParts(link)
+            items[slotId] = { id = ns.ItemId(link), enchant = enchant, gems = #gems > 0 and gems or nil, link = link }
+        end
     end
-    return ns.MatchItems(items)
+    return items
 end
+
+local function WornRows() return ns.MatchItems(WornItems()) end
 
 local function SimTooltip(button)
     button:SetScript("OnEnter", function(self)
@@ -90,14 +96,15 @@ end
 
 local function CreateSetsPage(page)
     local saveButton = W.Button(page, L["Save what I'm wearing"], LEFT_W, function()
-        ns.EditSetWindow(L["Save what you're wearing as a gear set"], "", "", function(name, description, private)
+        ns.EditSetWindow(L["Save what you're wearing as a gear set"], "", "", function(name, description, private, dps, fight)
             if Sets.All()[name] then
                 ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                 return false
             end
             selectedSet = Sets.SaveWorn(name, description, private)
+            if selectedSet and dps then Sets.SetDps(selectedSet, dps, fight, "typed") end
             Refresh()
-        end)
+        end, nil, { items = WornItems(), talents = ns.Talents.StringOf("player") })
     end)
     saveButton:SetPoint("TOPLEFT", 0, 0)
 
@@ -118,12 +125,14 @@ local function CreateSetsPage(page)
         local set = selectedSet and Sets.All()[selectedSet]
         if not set then return end
         local old = selectedSet
-        ns.EditSetWindow(L["Edit \"%s\""]:format(old), old, set.description, function(name, description, private)
+        ns.EditSetWindow(L["Edit \"%s\""]:format(old), old, set.description, function(name, description, private, dps, fight)
             local new = Sets.Edit(old, name, description, private)
             if not new then return false end
+            Sets.SetDps(new, dps, fight, "typed")
             selectedSet = new
             Refresh()
-        end, set.private)
+        end, set.private, { value = set.dps and set.dps.value, fight = set.dps and set.dps.fight, items = set.items,
+            talents = set.plan and set.plan.talents, token = set })
     end)
     editButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
     local deleteButton = W.Button(page, L["Delete"], 97, function()
@@ -147,6 +156,11 @@ local function CreateSetsPage(page)
     description:SetWordWrap(false)
     local doll = ns.CreateDoll(page)
     doll:SetPoint("TOPLEFT", RIGHT_X, -30)
+    -- The DPS the sim reported, over the model.
+    local dpsLine = W.Text(page, "GameFontHighlightSmall")
+    dpsLine:SetPoint("TOP", doll, "TOP", 0, -2)
+    dpsLine:SetWidth(ns.DOLL_WIDTH - 110)
+    dpsLine:SetJustifyH("CENTER")
     local summary = W.Text(page, "GameFontHighlightSmall")
     summary:SetPoint("TOPLEFT", RIGHT_X, -(30 + ns.DOLL_HEIGHT + 2))
     summary:SetWidth(ns.DOLL_WIDTH)
@@ -210,10 +224,13 @@ local function CreateSetsPage(page)
                 ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
             doll:SetRows(rows)
             summary:SetText(SummaryText(rows, set.plan))
+            dpsLine:SetText(set.dps and ns.Dps.Text(set.dps, set.items, set.plan and set.plan.talents, set)
+                or ("|cff9d9d9d" .. L["No DPS yet: Edit to add what the sim says."] .. "|r"))
         else
             title:SetText(L["What you're wearing now"])
             description:SetText(#names > 0 and ("|cff9d9d9d" .. L["Pick a gear set on the left to see it here."] .. "|r") or "")
             doll:SetRows(WornRows())
+            dpsLine:SetText("")
             local problems = ns.db.checkGear and ns.Plan.WornProblemsText()
             summary:SetText(problems and ("|cffffd100" .. problems .. "|r") or "")
         end
@@ -313,13 +330,14 @@ local function CreateImportPage(page)
     local saveButton = W.Button(page, L["Save as gear set"], 130, function()
         if not imported then return end
         local items, plan = imported.items, imported.plan
-        ns.EditSetWindow(L["Save this as a gear set"], imported.name, imported.description or "", function(name, description, private)
+        ns.EditSetWindow(L["Save this as a gear set"], imported.name, imported.description or "", function(name, description, private, dps, fight)
             if Sets.All()[name] then
                 ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                 return false
             end
             selectedSet = Sets.SaveItems(name, items, imported.source or "sim", description, plan, private)
-        end)
+            if selectedSet and dps then Sets.SetDps(selectedSet, dps, fight, "typed") end
+        end, nil, { items = items, talents = plan and plan.talents })
     end)
     saveButton:SetPoint("TOPLEFT", RIGHT_X, -(PAGE_H - 22))
     local equipButton = W.Button(page, L["Equip what I have"], 130, function()

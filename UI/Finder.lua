@@ -293,17 +293,19 @@ function ns.CreateFinderPage(frame, size)
     local buttonY = -(height - 22)
     local function Rows() return current and current.items and ns.MatchItems(current.items) or {} end
     local function Plan() return current and { class = current.class, talents = current.talents } or nil end
-    local saveButton = W.Button(page, L["Save as mine"], 94, function()
+    local saveButton = W.Button(page, L["Save as mine"], 75, function()
         if not current then return end
         if mode == "sets" then
             ns.EditSetWindow(L["Save this as a gear set"], ns.Sets.FreeName(current.name),
-                current.description or L["From %s"]:format(ns.ShortName(current.owner)), function(name, description, private)
+                current.description or L["From %s"]:format(ns.ShortName(current.owner)), function(name, description, private, dps, fight)
                     if ns.Sets.All()[name] then
                         ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                         return false
                     end
-                    ns.Sets.SaveItems(name, current.items, "shared", description, Plan(), private)
-                end, true)
+                    local saved = ns.Sets.SaveItems(name, current.items, "shared", description, Plan(), private)
+                    if saved and dps then ns.Sets.SetDps(saved, dps, fight, "typed") end
+                end, true, { value = current.dps and current.dps.value, fight = current.dps and current.dps.fight, items = current.items,
+                    talents = current.talents, token = current.token })
         else
             ns.EditSetWindow(L["Save this build as yours"], current.name, current.description or L["From %s"]:format(ns.ShortName(current.owner)),
                 function(name, description, private)
@@ -314,20 +316,32 @@ function ns.CreateFinderPage(frame, size)
         end
     end)
     saveButton:SetPoint("TOPLEFT", rightX, buttonY)
-    local needButton = W.Button(page, L["Still need"], 94, function()
+    local needButton = W.Button(page, L["Still need"], 75, function()
         if current and current.items then ns.ShowStillNeed(Rows(), ("%s (%s)"):format(current.name, ns.ShortName(current.owner))) end
     end)
     needButton:SetPoint("LEFT", saveButton, "RIGHT", 6, 0)
-    local talentsButton = W.Button(page, L["Talents"], 94, function()
+    local talentsButton = W.Button(page, L["Talents"], 75, function()
         if current and current.talents then
             ns.ShowTalents({ { name = ("%s (%s)"):format(current.name, ns.ShortName(current.owner)), talents = current.talents, class = current.class } })
         end
     end)
     talentsButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
-    local equipButton = W.Button(page, L["Equip what I have"], 94, function()
+    local equipButton = W.Button(page, L["Equip"], 75, function()
         if current and current.items then ns.Sets.EquipRows(Rows(), current.name) end
     end)
     equipButton:SetPoint("LEFT", talentsButton, "RIGHT", 6, 0)
+    -- Check a reported DPS yourself: the exporter opens with you wearing this set, to paste into the sim.
+    local simButton = W.Button(page, L["Sim it myself"], 75, function()
+        if current and current.items then ns.ExportItems(current.items, current.name) end
+    end)
+    simButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
+    simButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Sim it myself"])
+        GameTooltip:AddLine(L["Opens the WowSims exporter with you wearing this set, so you can sim it on wowsims.com and see the DPS yourself."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    simButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local deleteButton = W.Button(page, L["Delete"], 94, function()
         if not (current and current.mine) then return end
         local name = current.name
@@ -481,8 +495,17 @@ function ns.CreateFinderPage(frame, size)
                 local color = entry.haveCount == entry.haveTotal and "|cff1eff00" or (entry.haveCount == 0 and "|cffff4040" or "|cffffd100")
                 card.have:SetText(color .. L["You have %d of %d"]:format(entry.haveCount, entry.haveTotal) .. "|r")
                 local other = ns.Plan.OtherClass({ class = entry.class })
-                card.talents:SetText(other and ("|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(entry.class)) .. "|r")
-                    or (entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""))
+                local line
+                if other then
+                    line = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(entry.class)) .. "|r"
+                elseif entry.dps and ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token) then
+                    line = "|cffff8040" .. L["Reported DPS seems wrong: sim it yourself"] .. "|r"
+                elseif entry.dps then
+                    line = ns.Dps.SharedText(entry.dps, entry.items, entry.talents, entry.token)
+                else
+                    line = entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""
+                end
+                card.talents:SetText(line)
                 card:Show()
             else
                 card:Hide()
@@ -554,7 +577,7 @@ function ns.CreateFinderPage(frame, size)
             for _, check in ipairs(mineFrame.choices) do check:SetChecked((ns.db.share and ns.Share.Scope() or "none") == check.choice) end
             sendNow:SetEnabled(ns.db.share and true or false)
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton,
-                deleteButton, browse, backButton }) do
+                deleteButton, browse, backButton, simButton }) do
                 region:Hide()
             end
             return
@@ -584,7 +607,7 @@ function ns.CreateFinderPage(frame, size)
         backButton:SetShown(isSets and current ~= nil)
         title:SetWidth(isSets and current and ns.DOLL_WIDTH - 76 or ns.DOLL_WIDTH)
         if browsing then
-            for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton }) do
+            for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton, simButton }) do
                 region:Hide()
             end
             FillBrowser(entries)
@@ -595,6 +618,7 @@ function ns.CreateFinderPage(frame, size)
         details:SetShown(not isSets)
         equipButton:SetShown(isSets)
         needButton:SetShown(isSets)
+        simButton:SetShown(isSets and ns.Exporter() ~= nil)
         deleteButton:SetShown(not isSets and current ~= nil and current.mine == true)
         saveButton:SetShown(not (current and current.mine))
         for _, region in ipairs({ title, info, talentsButton }) do region:Show() end
@@ -619,8 +643,14 @@ function ns.CreateFinderPage(frame, size)
                 local rows = Rows()
                 doll:SetRows(rows)
                 local text = HaveText(rows)
-                local talents = TalentsText(current.talents, current.class)
-                if talents then text = text .. "   " .. talents end
+                if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then
+                    text = text .. "   |cffff8040" .. L["Reported %d DPS seems wrong. Sim it yourself?"]:format(math.floor(current.dps.value + 0.5)) .. "|r"
+                elseif current.dps then
+                    text = text .. "   " .. ns.Dps.SharedText(current.dps, current.items, current.talents, current.token)
+                else
+                    local talents = TalentsText(current.talents, current.class)
+                    if talents then text = text .. "   " .. talents end
+                end
                 if ns.Plan.OtherClass({ class = current.class }) then
                     text = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(current.class)) .. "|r   " .. text
                 end
@@ -640,7 +670,7 @@ function ns.CreateFinderPage(frame, size)
             end
         end
         local on = current ~= nil
-        for _, button in ipairs({ saveButton, needButton, equipButton, deleteButton }) do button:SetEnabled(on) end
+        for _, button in ipairs({ saveButton, needButton, equipButton, deleteButton, simButton }) do button:SetEnabled(on) end
         talentsButton:SetEnabled(on and current.talents ~= nil)
     end
 
