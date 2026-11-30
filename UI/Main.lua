@@ -110,7 +110,7 @@ local function CreateSetsPage(page)
 
     local listLabel = W.Header(page, L["Your gear sets"], LEFT_W)
     listLabel:SetPoint("TOPLEFT", 0, -30)
-    local list = W.List(page, LEFT_W, PAGE_H - 52 - 28, function(name)
+    local list = W.List(page, LEFT_W, PAGE_H - 52 - 56, function(name)
         selectedSet = (selectedSet ~= name) and name or nil
         Refresh()
     end, function(name)
@@ -145,6 +145,40 @@ local function CreateSetsPage(page)
         end)
     end)
     deleteButton:SetPoint("LEFT", editButton, "RIGHT", 6, 0)
+    -- The game's Equipment Manager set for this set, on the cursor to drop on an action bar.
+    local barButton = W.Button(page, L["Put on an action bar"], LEFT_W, function()
+        if not selectedSet then return end
+        local name = selectedSet
+        if not ns.EM.Available() then
+            ns.Print(L["This game client has no Equipment Manager, so sets can't go on action bars."], true)
+            return
+        end
+        if not ns.db.equipManager then
+            ns.Print(L["Turn on \"Keep my sets in the Equipment Manager\" in Settings first."], true)
+            return
+        end
+        local function Pick()
+            if ns.EM.Pickup(name) then
+                ns.Print(L["\"%s\" is on your cursor: drop it on an action bar."]:format(name), true)
+            else
+                ns.Print(L["Couldn't make an equipment set for \"%s\": every piece has to be in your bags or worn."]:format(name), true)
+            end
+        end
+        if ns.EM.UpToDate(name) then
+            Pick()
+        else
+            -- The game saves what you wear: put the set on first, then it has its equipment set.
+            Sets.Equip(name, function() C_Timer.After(0.6, Pick) end)
+        end
+    end)
+    barButton:SetPoint("TOPLEFT", editButton, "BOTTOMLEFT", 0, -6)
+    barButton:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Put on an action bar"])
+        GameTooltip:AddLine(L["The set goes into the game's Equipment Manager. Drop it on an action bar and one press puts the whole set on."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    barButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     local title = W.Text(page, "GameFontNormal")
     title:SetPoint("TOPLEFT", RIGHT_X, 0)
@@ -237,6 +271,7 @@ local function CreateSetsPage(page)
         local on = selectedSet ~= nil
         for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton, linkButton }) do button:SetEnabled(on) end
         unequipButton:SetEnabled(true)
+        barButton:SetEnabled(on and ns.EM.Available())
         linkButton:SetShown(ns.db.chatLinks and true or false)
         simButton:SetShown(ns.Exporter() ~= nil)
         simButton:SetEnabled(on)
@@ -406,6 +441,9 @@ local function CreateSettingsPage(page)
     DbCheck(L["Chat messages when saving and equipping"], "chat")
     DbCheck(L["Remember what's in your bank"], "bankMemory")
     DbCheck(L["Point out missing enchants and sockets"], "checkGear", function() Refresh() end)
+    if ns.EM.Available() then
+        DbCheck(L["Keep my sets in the Equipment Manager"], "equipManager")
+    end
 
     DbCheck(L["Tell me when a newer Gear Sync is out"], "versionNotify")
     if ns.Theme then

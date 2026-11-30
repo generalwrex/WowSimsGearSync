@@ -17,6 +17,7 @@ Core\Talents.lua
 Core\TalentTrees.lua
 Core\Plan.lua
 Core\Sets.lua
+Core\EquipManager.lua
 Core\Builds.lua
 Core\Dps.lua
 Core\Batch.lua

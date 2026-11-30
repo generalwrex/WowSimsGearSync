@@ -411,33 +411,32 @@ function ns.CreateFinderPage(frame, size)
     local browsePage = 1
     local sortLabel = W.Text(browse, "GameFontNormal", L["Sort"])
     sortLabel:SetPoint("TOPLEFT", 0, -4)
-    local SORTS = { { "newest", L["Newest"] }, { "have", L["Most I have"] }, { "dps", L["DPS"] }, { "name", L["Name"] } }
-    local sortButtons = {}
-    for i, sort in ipairs(SORTS) do
-        local button = W.Button(browse, sort[2], 86, function()
-            if (ns.db.finderSort or "newest") == sort[1] then
-                -- The picked one again: the other way round.
-                ns.db.finderSortReverse = not ns.db.finderSortReverse
-            else
-                ns.db.finderSort, ns.db.finderSortReverse = sort[1], false
-            end
-            browsePage = 1
-            page.Refresh()
-        end)
-        button:SetPoint("TOPLEFT", 36 + (i - 1) * 90, 0)
-        button.sort = sort[1]
-        button.arrow = button:CreateTexture(nil, "OVERLAY")
-        button.arrow:SetSize(12, 12)
-        button.arrow:SetPoint("RIGHT", -4, 0)
-        button:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(sort[2])
-            GameTooltip:AddLine(L["Click again to sort the other way."], 1, 1, 1)
-            GameTooltip:Show()
-        end)
-        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        sortButtons[i] = button
-    end
+    -- Sorting: a dropdown (newest, most I have, DPS, name) and a button that flips the order.
+    local SORTS = { { value = "newest", text = L["Newest"] }, { value = "have", text = L["Most I have"] },
+        { value = "dps", text = L["DPS"] }, { value = "name", text = L["Name"] } }
+    local sortDrop = W.Dropdown(browse, 140, SORTS, function() return ns.db.finderSort or "newest" end, function(value)
+        ns.db.finderSort, ns.db.finderSortReverse = value, false
+        browsePage = 1
+        page.Refresh()
+    end)
+    sortDrop:SetPoint("TOPLEFT", 36, 0)
+    local reverse = CreateFrame("Button", nil, browse, "UIPanelButtonTemplate")
+    reverse:SetSize(26, 22)
+    reverse:SetPoint("LEFT", sortDrop, "RIGHT", 4, 0)
+    reverse.arrow = reverse:CreateTexture(nil, "OVERLAY")
+    reverse.arrow:SetSize(12, 12)
+    reverse.arrow:SetPoint("CENTER")
+    reverse:SetScript("OnClick", function()
+        ns.db.finderSortReverse = not ns.db.finderSortReverse
+        browsePage = 1
+        page.Refresh()
+    end)
+    reverse:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Sort the other way"])
+        GameTooltip:Show()
+    end)
+    reverse:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local cards = {}
     local function CreateCard(i)
         local card = CreateFrame("Button", nil, browse, "BackdropTemplate")
@@ -513,15 +512,10 @@ function ns.CreateFinderPage(frame, size)
     local function FillBrowser(entries)
         -- Entries come filtered and sorted (Entries); the picked sort shows an arrow for its direction.
         local sort = ns.db.finderSort or "newest"
-        for _, button in ipairs(sortButtons) do
-            local picked = button.sort == sort
-            button:LockHighlight()
-            if not picked then button:UnlockHighlight() end
-            local desc = SORT_DEFAULT_DESC[button.sort]
-            if ns.db.finderSortReverse then desc = not desc end
-            button.arrow:SetTexture(desc and "Interface\\Buttons\\Arrow-Down-Up" or "Interface\\Buttons\\Arrow-Up-Up")
-            button.arrow:SetShown(picked)
-        end
+        sortDrop:Update()
+        local desc = SORT_DEFAULT_DESC[sort]
+        if ns.db.finderSortReverse then desc = not desc end
+        reverse.arrow:SetTexture(desc and "Interface\\Buttons\\Arrow-Down-Up" or "Interface\\Buttons\\Arrow-Up-Up")
         local list = entries
         local pages = math.max(1, math.ceil(#list / PER_PAGE))
         browsePage = math.min(math.max(1, browsePage), pages)

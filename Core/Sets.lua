@@ -70,6 +70,8 @@ function Sets.SaveWorn(name, description, private)
     Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     if ns.Share then ns.Share.SetChanged(name) end
+    -- What you wear is the set: its Equipment Manager set can be saved right away.
+    if ns.EM then ns.Safely("equipment set", ns.EM.SaveWorn, name) end
     return name
 end
 
@@ -103,6 +105,7 @@ function Sets.Delete(name)
         Sets.All()[name] = nil
         ns.Print(L["Deleted \"%s\"."]:format(name))
         if ns.Share then ns.Share.SetRemoved(set) end
+        if ns.EM then ns.Safely("equipment set", ns.EM.Delete, name) end
     end
 end
 
@@ -151,7 +154,10 @@ function Sets.Edit(old, new, description, private)
     local set = all[old]
     set.description = CleanDescription(description)
     if private ~= nil then set.private = private and true or nil end
-    if new ~= old then all[new], all[old] = set, nil end
+    if new ~= old then
+        all[new], all[old] = set, nil
+        if ns.EM then ns.Safely("equipment set", ns.EM.Rename, old, new) end
+    end
     if ns.Share then ns.Share.SetChanged(new) end
     return new
 end
@@ -266,7 +272,7 @@ function Sets.EquipRows(rows, label, onDone)
     Step(1)
 end
 
----Take worn items off into free bag slots, one per step, out of combat.
+---Take worn items off into free bag slots, all at once, out of combat.
 ---@param slots integer[]|nil slot IDs; nil takes off everything you wear
 ---@param label string|nil the set's name, for the messages
 function Sets.Unequip(slots, label)
@@ -283,51 +289,39 @@ function Sets.Unequip(slots, label)
         ns.Print(label and L["You're not wearing anything from \"%s\"."]:format(label) or L["You're not wearing anything to take off."], true)
         return
     end
-    running = true
-    local done, used = 0, {}
-    local function FreeSlot()
-        for bag = 0, NUM_BAG_SLOTS or 4 do
-            -- Only normal bags take gear (not a quiver, soul or profession bag).
-            local free, family = 0, 0
-            if C_Container.GetContainerNumFreeSlots then free, family = C_Container.GetContainerNumFreeSlots(bag) end
-            if (family or 0) == 0 and (free or 0) > 0 then
-                for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-                    if not C_Container.GetContainerItemLink(bag, slot) and not used[bag .. ":" .. slot] then return bag, slot end
-                end
+    -- All in one go, like the game's own Equipment Manager: each piece to its own free bag slot.
+    local free = {}
+    for bag = 0, NUM_BAG_SLOTS or 4 do
+        -- Only normal bags take gear (not a quiver, soul or profession bag).
+        local count, family = 0, 0
+        if C_Container.GetContainerNumFreeSlots then count, family = C_Container.GetContainerNumFreeSlots(bag) end
+        if (family or 0) == 0 and (count or 0) > 0 then
+            for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                if not C_Container.GetContainerItemLink(bag, slot) then table.insert(free, { bag = bag, slot = slot }) end
             end
         end
     end
-    local function Finish(message)
-        running = false
-        ns.Print(message, true)
-        if ns.RefreshWindow then ns.RefreshWindow() end
+    local done = 0
+    ns.Safely("unequip", function()
+        for _, slotId in ipairs(queue) do
+            local spot = free[done + 1]
+            if not spot then break end
+            local locked = IsInventoryItemLocked and IsInventoryItemLocked(slotId)
+            if GetInventoryItemLink("player", slotId) and not locked then
+                ClearCursor()
+                PickupInventoryItem(slotId)
+                C_Container.PickupContainerItem(spot.bag, spot.slot)
+                ClearCursor()
+                done = done + 1
+            end
+        end
+    end)
+    if done < #queue and #free < #queue then
+        ns.Print(L["Your bags are full: took off %d of %d items."]:format(done, #queue), true)
+    else
+        ns.Print(label and L["Took off \"%s\" (%d items)."]:format(label, done) or L["Took off %d items."]:format(done), true)
     end
-    local function Step(index)
-        if index > #queue then
-            Finish(label and L["Took off \"%s\" (%d items)."]:format(label, done) or L["Took off %d items."]:format(done))
-            return
-        end
-        if InCombatLockdown() then
-            Finish(L["Stopped: you entered combat."])
-            return
-        end
-        local bag, slot = FreeSlot()
-        if not bag then
-            Finish(L["Your bags are full: took off %d of %d items."]:format(done, #queue))
-            return
-        end
-        ns.Safely("unequip", function()
-            ClearCursor()
-            if not GetInventoryItemLink("player", queue[index]) then return end
-            used[bag .. ":" .. slot] = true
-            PickupInventoryItem(queue[index])
-            C_Container.PickupContainerItem(bag, slot)
-            ClearCursor()
-            done = done + 1
-        end)
-        C_Timer.After(EQUIP_STEP_DELAY, function() Step(index + 1) end)
-    end
-    Step(1)
+    if ns.RefreshWindow then C_Timer.After(0.3, ns.RefreshWindow) end
 end
 
 ---Take off the pieces of a set you're wearing.
@@ -353,6 +347,31 @@ function Sets.UnequipSet(name)
     Sets.Unequip(slots, name)
 end
 
+---Equip a set: through its Equipment Manager set when it has an up-to-date one (everything at once),
+---else piece by piece, and then (when every piece was found) it gets its Equipment Manager set.
 function Sets.Equip(name, onDone)
-    if Sets.All()[name] then Sets.EquipRows(Sets.Rows(name), name, onDone) end
+    if not Sets.All()[name] then return end
+    if InCombatLockdown() then
+        ns.Print(L["You can't change gear in combat."], true)
+        return
+    end
+    if ns.EM and ns.EM.Equip(name) then
+        ns.Print(L["Equipped \"%s\"."]:format(name))
+        C_Timer.After(0.5, function()
+            if ns.RefreshWindow then ns.RefreshWindow() end
+            if onDone then ns.Safely("after equip", onDone) end
+        end)
+        return
+    end
+    local rows = Sets.Rows(name)
+    local complete = true
+    for _, row in ipairs(rows) do
+        if row.where == "missing" or row.where == "bank" then complete = false end
+    end
+    Sets.EquipRows(rows, name, function()
+        if complete and ns.EM then
+            C_Timer.After(0.3, function() ns.Safely("equipment set", ns.EM.SaveWorn, name) end)
+        end
+        if onDone then ns.Safely("after equip", onDone) end
+    end)
 end

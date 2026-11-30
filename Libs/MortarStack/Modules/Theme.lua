@@ -579,12 +579,15 @@ function Theme.New(opts)
             texture:SetVertexColor(t and t[1] or 1, t and t[2] or 1, t and t[3] or 1)
         end
         if not rawget(tab, "msTabFlat") then
+            -- Folder tabs overlap their neighbors by about 10 pixels (the art's slanted edges); a
+            -- flat tab is drawn narrower so flat tabs sit side by side with a small gap.
+            local inset = info.flatInset or 7
             local bg = tab:CreateTexture(nil, "BACKGROUND", nil, -6)
-            bg:SetPoint("TOPLEFT", 2, -2)
-            bg:SetPoint("BOTTOMRIGHT", -2, 0)
+            bg:SetPoint("TOPLEFT", inset, -2)
+            bg:SetPoint("BOTTOMRIGHT", -inset, 0)
             local edge = CreateFrame("Frame", nil, tab, "BackdropTemplate")
-            edge:SetPoint("TOPLEFT", 2, -2)
-            edge:SetPoint("BOTTOMRIGHT", -2, 0)
+            edge:SetPoint("TOPLEFT", inset, -2)
+            edge:SetPoint("BOTTOMRIGHT", -inset, 0)
             if edge.SetBackdrop then edge:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }) end
             edge:EnableMouse(false)
             tab.msTabFlat = { bg = bg, edge = edge }
@@ -601,7 +604,8 @@ function Theme.New(opts)
         end
     end
 
-    ---A tab: info = { art = { its textures }, selected = function() return isSelected end }.
+    ---A tab: info = { art = { its textures }, selected = function() return isSelected end, flatInset = 7 }
+---(flatInset: how far in from each side the flat look is drawn, for tabs that overlap).
     ---Call theme.RefreshTab(tab) after it's selected or not.
     function theme.Tab(tab, info)
         tabs[tab] = info or {}

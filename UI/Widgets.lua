@@ -306,6 +306,7 @@ function W.List(parent, width, height, onClick, tooltipOf)
                 row.text = W.Text(row, "GameFontHighlight")
                 row.text:SetPoint("LEFT", 6, 0)
                 row.text:SetPoint("RIGHT", -4, 0)
+                row.text:SetWordWrap(false)
                 row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
                 row:SetScript("OnClick", function(self) ns.Safely("list", onClick, self.name) end)
                 row:SetScript("OnEnter", function(self)
@@ -351,4 +352,51 @@ function W.ShowText(title, text, hint)
     textWindow.edit:SetFocus()
     textWindow.edit:HighlightText()
     return textWindow
+end
+
+---A dropdown: a button showing the picked option, a list under it to pick another.
+---@param options table[] { { value, text }, ... }
+---@param get fun(): any the picked value
+---@param set fun(value: any)
+function W.Dropdown(parent, width, options, get, set)
+    local button = W.Button(parent, "", width)
+    local arrow = button:CreateTexture(nil, "OVERLAY")
+    arrow:SetSize(14, 14)
+    arrow:SetPoint("RIGHT", -6, 0)
+    arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+    arrow:SetRotation(-math.pi / 2)
+    local menu = W.Box(button)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
+    menu:SetSize(width, #options * 20 + 10)
+    menu:EnableMouse(true)
+    menu:Hide()
+    local function TextOf(value)
+        for _, option in ipairs(options) do
+            if option.value == value then return option.text end
+        end
+        return ""
+    end
+    function button:Update()
+        button:SetText(TextOf(get()))
+    end
+    for i, option in ipairs(options) do
+        local row = CreateFrame("Button", nil, menu)
+        row:SetSize(width - 10, 20)
+        row:SetPoint("TOPLEFT", 5, -5 - (i - 1) * 20)
+        local text = W.Text(row, "GameFontHighlightSmall", option.text)
+        text:SetPoint("LEFT", 6, 0)
+        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        row:SetScript("OnClick", function()
+            menu:Hide()
+            ns.Safely("dropdown", set, option.value)
+            button:Update()
+        end)
+        row.value = option.value
+    end
+    button:SetScript("OnClick", function() menu:SetShown(not menu:IsShown()) end)
+    button:SetScript("OnHide", function() menu:Hide() end)
+    button.menu = menu
+    button:Update()
+    return button
 end
