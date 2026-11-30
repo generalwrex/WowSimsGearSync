@@ -175,24 +175,42 @@ function ns.CreateFinderPage(frame, size)
     local current -- the picked entry
     local labels = {}
 
-    local setsButton = W.Button(page, L["Sets"], 58, function()
-        mode, selectedKey = "sets", nil
-        page.Refresh()
-    end)
-    setsButton:SetPoint("TOPLEFT", 0, 0)
-    local buildsButton = W.Button(page, L["Builds"], 62, function()
-        mode, selectedKey = "builds", nil
-        page.Refresh()
-    end)
-    buildsButton:SetPoint("LEFT", setsButton, "RIGHT", 4, 0)
-    local mineButton = W.Button(page, L["My sharing"], 72, function()
-        mode, selectedKey = "mine", nil
-        page.Refresh()
-    end)
-    mineButton:SetPoint("LEFT", buildsButton, "RIGHT", 4, 0)
+    -- Layout: tabs and search on top, sort/view/filters on the second row, then the content.
+    -- Picked set: the doll on the left, everything you can do with it in one column on the right.
+    local TOP = -58                      -- where the content starts
+    local COL_X = 412                    -- the action column (next to the doll)
+    local COL_W = size.width - COL_X
+    local MID_X = leftW + 12             -- builds: text between the list and the column
+    local MID_W = COL_X - MID_X - 10
+    local function At(region, x, y, w)
+        region:ClearAllPoints()
+        region:SetPoint("TOPLEFT", page, "TOPLEFT", x, y)
+        if w then region:SetWidth(w) end
+    end
 
-    local search = W.EditBox(page, leftW - 8)
-    search:SetPoint("TOPLEFT", 6, -28)
+    local function ModeTab(text, value)
+        local tab = W.Tab(page, text, function()
+            mode, selectedKey = value, nil
+            page.Refresh()
+        end)
+        tab.mode = value
+        return tab
+    end
+    local setsButton = ModeTab(L["Sets"], "sets")
+    setsButton:SetPoint("TOPLEFT", 0, 0)
+    local buildsButton = ModeTab(L["Builds"], "builds")
+    buildsButton:SetPoint("LEFT", setsButton, "RIGHT", -6, 0)
+    local mineButton = ModeTab(L["My sharing"], "mine")
+    mineButton:SetPoint("LEFT", buildsButton, "RIGHT", -6, 0)
+    local modeTabs = { setsButton, buildsButton, mineButton }
+    local tabLine = page:CreateTexture(nil, "ARTWORK")
+    tabLine:SetColorTexture(0.6, 0.5, 0.3, 0.5)
+    tabLine:SetHeight(1)
+    tabLine:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -24)
+    tabLine:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -24)
+
+    local search = W.EditBox(page, 170)
+    search:SetPoint("TOPRIGHT", page, "TOPRIGHT", -4, -1)
     search:SetMaxLetters(40)
     search:SetScript("OnTextChanged", function(self)
         query = strtrim(self:GetText() or ""):lower()
@@ -205,14 +223,14 @@ function ns.CreateFinderPage(frame, size)
         ns.db.finderMyClass = value
         page.Refresh()
     end)
-    myClass:SetPoint("TOPLEFT", 0, -50)
+    myClass:SetPoint("TOPLEFT", 290, -29)
     local dpsOnly = W.Check(page, L["Only sets with a DPS"], function() return ns.db.finderDpsOnly end, function(value)
         ns.db.finderDpsOnly = value
         page.Refresh()
     end)
-    dpsOnly:SetPoint("TOPLEFT", 0, -74)
+    dpsOnly:SetPoint("TOPLEFT", 430, -29)
 
-    local list = W.List(page, leftW, height - 102 - 50, function(label)
+    local list = W.List(page, leftW, height + TOP - 50, function(label)
         local entry = labels[label]
         if mode == "mine" and entry then
             -- Clicking one of yours switches it between shared and kept to yourself.
@@ -226,15 +244,15 @@ function ns.CreateFinderPage(frame, size)
         local entry = labels[label]
         return entry and entry.description
     end)
-    list:SetPoint("TOPLEFT", 0, -102)
+    list:SetPoint("TOPLEFT", 0, TOP)
     -- "Nothing here" text: inside the list (Builds, My sharing) or where the cards go (Sets).
     local empty = W.Text(page, "GameFontDisable")
     empty:SetWidth(leftW - 20)
     local function PlaceEmpty(sets)
         empty:ClearAllPoints()
         if sets then
-            empty:SetPoint("TOPLEFT", page, "TOPLEFT", rightX + 10, -10)
-            empty:SetWidth(size.width - rightX - 20)
+            empty:SetPoint("TOPLEFT", page, "TOPLEFT", 10, TOP - 12)
+            empty:SetWidth(size.width - 20)
         else
             empty:SetPoint("TOPLEFT", list, "TOPLEFT", 10, -10)
             empty:SetWidth(leftW - 20)
@@ -267,13 +285,15 @@ function ns.CreateFinderPage(frame, size)
     local info = W.Text(page, "GameFontHighlightSmall")
     info:SetPoint("TOPLEFT", rightX, -16)
     info:SetWidth(ns.DOLL_WIDTH)
-    info:SetWordWrap(false)
+    info:SetWordWrap(true)
+    info:SetSpacing(2)
     local doll = ns.CreateDoll(page)
     doll:SetPoint("TOPLEFT", rightX, -30)
     local summary = W.Text(page, "GameFontHighlightSmall")
     summary:SetPoint("TOPLEFT", rightX, -(30 + ns.DOLL_HEIGHT + 2))
     summary:SetWidth(ns.DOLL_WIDTH)
-    summary:SetWordWrap(false)
+    summary:SetWordWrap(true)
+    summary:SetSpacing(3)
     -- Builds: text instead of the doll.
     local details = W.Text(page, "GameFontHighlight")
     details:SetPoint("TOPLEFT", rightX, -40)
@@ -282,8 +302,8 @@ function ns.CreateFinderPage(frame, size)
 
     -- My sharing: every sharing option, and what of yours goes out.
     local mineFrame = CreateFrame("Frame", nil, page)
-    mineFrame:SetPoint("TOPLEFT", rightX, 0)
-    mineFrame:SetSize(size.width - rightX, height)
+    mineFrame:SetPoint("TOPLEFT", rightX, -32)
+    mineFrame:SetSize(size.width - rightX, height - 32)
     local mineTitle = W.Header(mineFrame, L["My sharing"], size.width - rightX)
     mineTitle:SetPoint("TOPLEFT", 0, 0)
     local mineY = -26
@@ -411,25 +431,29 @@ function ns.CreateFinderPage(frame, size)
 
     -- The browser: with no set picked, shared sets show as cards (8 a page), sorted by newest,
     -- by how many pieces you already have, or by name. Click a card to open it on the doll.
-    local CARD_W, CARD_H, CARD_GAP = 197, 98, 6
-    local PER_PAGE = 8
+    local CARD_W, CARD_H, CARD_GAP = 200, 98, 8
+    local PER_PAGE = 9
     local ICON_SLOTS = { INVSLOT_MAINHAND, INVSLOT_HEAD, INVSLOT_SHOULDER, INVSLOT_CHEST, INVSLOT_LEGS, INVSLOT_HAND,
         INVSLOT_TRINKET1, INVSLOT_TRINKET2 }
     local browse = CreateFrame("Frame", nil, page)
-    browse:SetPoint("TOPLEFT", rightX, 0)
-    browse:SetSize(size.width - rightX, height)
+    browse:SetPoint("TOPLEFT", 0, TOP)
+    browse:SetSize(size.width, height + TOP)
     local browsePage = 1
-    local sortLabel = W.Text(page, "GameFontNormal", L["Sort by"])
-    sortLabel:SetPoint("TOPLEFT", 2, -104)
     -- Sorting: a dropdown (newest, most I have, DPS, name) and a button that flips the order.
     local SORTS = { { value = "newest", text = L["Newest"] }, { value = "have", text = L["Most I have"] },
         { value = "dps", text = L["DPS"] }, { value = "name", text = L["Name"] } }
-    local sortDrop = W.Dropdown(page, leftW - 32, SORTS, function() return ns.db.finderSort or "newest" end, function(value)
+    local sortDrop = W.Dropdown(page, 130, SORTS, function() return ns.db.finderSort or "newest" end, function(value)
         ns.db.finderSort, ns.db.finderSortReverse = value, false
         browsePage = 1
         page.Refresh()
     end)
-    sortDrop:SetPoint("TOPLEFT", 0, -120)
+    sortDrop:SetPoint("TOPLEFT", 0, -30)
+    sortDrop:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Sort by"])
+        GameTooltip:Show()
+    end)
+    sortDrop:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local reverse = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     reverse:SetSize(26, 22)
     reverse:SetPoint("LEFT", sortDrop, "RIGHT", 4, 0)
@@ -448,19 +472,24 @@ function ns.CreateFinderPage(frame, size)
     end)
     reverse:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- View: cards, or small paper dolls (every slot in its place).
-    local viewLabel = W.Text(page, "GameFontNormal", L["View"])
-    viewLabel:SetPoint("TOPLEFT", 2, -150)
     local VIEWS = { { value = "cards", text = L["Cards"] }, { value = "dolls", text = L["Paper dolls"] } }
-    local viewDrop = W.Dropdown(page, leftW, VIEWS, function() return ns.db.finderView or "cards" end, function(value)
+    local viewDrop = W.Dropdown(page, 112, VIEWS, function() return ns.db.finderView or "cards" end, function(value)
         ns.db.finderView = value
         browsePage = 1
         page.Refresh()
     end)
-    viewDrop:SetPoint("TOPLEFT", 0, -166)
-    local setsControls = { sortLabel, sortDrop, reverse, viewLabel, viewDrop }
+    viewDrop:SetPoint("TOPLEFT", 168, -30)
+    viewDrop:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["View"])
+        GameTooltip:Show()
+    end)
+    viewDrop:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local setsControls = { sortDrop, reverse, viewDrop }
 
     -- Paper doll view: four sets a page, each a small character sheet.
-    local MINI_W, MINI_H, MINI_GAP = 197, 220, 6
+    local MINI_W, MINI_H, MINI_GAP, MINI_STEP, MINI_SLOT = 200, 190, 8, 19, 18
+    local MINI_PAGE = 6
     local MINI_LEFT = { INVSLOT_HEAD, INVSLOT_NECK, INVSLOT_SHOULDER, INVSLOT_BACK, INVSLOT_CHEST, INVSLOT_WRIST }
     local MINI_RIGHT = { INVSLOT_HAND, INVSLOT_WAIST, INVSLOT_LEGS, INVSLOT_FEET, INVSLOT_FINGER1, INVSLOT_FINGER2,
         INVSLOT_TRINKET1, INVSLOT_TRINKET2 }
@@ -473,7 +502,7 @@ function ns.CreateFinderPage(frame, size)
         card:SetBackdropBorderColor(0.4, 0.4, 0.4)
         if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
         card:SetSize(MINI_W, MINI_H)
-        card:SetPoint("TOPLEFT", ((i - 1) % 2) * (MINI_W + MINI_GAP), -math.floor((i - 1) / 2) * (MINI_H + MINI_GAP))
+        card:SetPoint("TOPLEFT", ((i - 1) % 3) * (MINI_W + MINI_GAP), -math.floor((i - 1) / 3) * (MINI_H + MINI_GAP))
         card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         card.name = W.Text(card, "GameFontNormal")
         card.name:SetPoint("TOPLEFT", 8, -6)
@@ -486,13 +515,13 @@ function ns.CreateFinderPage(frame, size)
         card.slots = {}
         local function Slot(slotId, x, y)
             local icon = card:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(20, 20)
+            icon:SetSize(MINI_SLOT, MINI_SLOT)
             icon:SetPoint("TOPLEFT", x, y)
             card.slots[slotId] = icon
         end
-        for j, slotId in ipairs(MINI_LEFT) do Slot(slotId, 8, -38 - (j - 1) * 22) end
-        for j, slotId in ipairs(MINI_RIGHT) do Slot(slotId, MINI_W - 28, -38 - (j - 1) * 22) end
-        for j, slotId in ipairs(MINI_BOTTOM) do Slot(slotId, 8 + 34 + (j - 1) * 22, -38 - 6 * 22 - 6) end
+        for j, slotId in ipairs(MINI_LEFT) do Slot(slotId, 8, -36 - (j - 1) * MINI_STEP) end
+        for j, slotId in ipairs(MINI_RIGHT) do Slot(slotId, MINI_W - 8 - MINI_SLOT, -36 - (j - 1) * MINI_STEP) end
+        for j, slotId in ipairs(MINI_BOTTOM) do Slot(slotId, 8 + 34 + (j - 1) * MINI_STEP, -36 - 6 * MINI_STEP - 4) end
         card.have = W.Text(card, "GameFontHighlightSmall")
         card.have:SetPoint("TOP", card, "TOP", 0, -64)
         card.have:SetWidth(MINI_W - 70)
@@ -527,7 +556,7 @@ function ns.CreateFinderPage(frame, size)
         card:SetBackdropBorderColor(0.4, 0.4, 0.4)
         if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
         card:SetSize(CARD_W, CARD_H)
-        card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + CARD_GAP), -math.floor((i - 1) / 2) * (CARD_H + CARD_GAP))
+        card:SetPoint("TOPLEFT", ((i - 1) % 3) * (CARD_W + CARD_GAP), -math.floor((i - 1) / 3) * (CARD_H + CARD_GAP))
         card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         card.name = W.Text(card, "GameFontNormal")
         card.name:SetPoint("TOPLEFT", 8, -7)
@@ -601,13 +630,13 @@ function ns.CreateFinderPage(frame, size)
         viewDrop:Update()
         local list = entries
         local dolls = (ns.db.finderView or "cards") == "dolls"
-        local perPage = dolls and 4 or PER_PAGE
+        local perPage = dolls and MINI_PAGE or PER_PAGE
         local pages = math.max(1, math.ceil(#list / perPage))
         browsePage = math.min(math.max(1, browsePage), pages)
         for _, card in ipairs(dolls and cards or minis) do card:Hide() end
         if dolls then
-            for i = 1, 4 do
-                local entry = list[(browsePage - 1) * 4 + i]
+            for i = 1, MINI_PAGE do
+                local entry = list[(browsePage - 1) * MINI_PAGE + i]
                 local card = minis[i] or CreateMini(i)
                 card.entry = entry
                 if entry then
@@ -699,11 +728,11 @@ function ns.CreateFinderPage(frame, size)
         nextPage:SetShown(pages > 1)
     end
 
-    local backButton = W.Button(page, L["Browse"], 70, function()
+    local backButton = W.Button(page, L["< Back"], 70, function()
         selectedKey = nil
         page.Refresh()
     end)
-    backButton:SetPoint("TOPRIGHT", page, "TOPLEFT", rightX + ns.DOLL_WIDTH, 2)
+    backButton:SetPoint("TOPLEFT", 0, -30)
     -- Comments on the picked set.
     local commentsButton = W.Button(page, L["Comments"], 104, function()
         if not current or current.mine then return end
@@ -713,7 +742,26 @@ function ns.CreateFinderPage(frame, size)
             return entry and entry.sets and entry.sets[id]
         end)
     end)
-    commentsButton:SetPoint("RIGHT", backButton, "LEFT", -4, 0)
+
+    -- The action column: the picked set's buttons stacked at the bottom right, Equip on top,
+    -- Delete (your own build) at the very bottom, a little apart.
+    local ACTIONS = { equipButton, saveButton, needButton, talentsButton, simButton, commentsButton }
+    local function StackActions(show, withDelete)
+        local y = -(height - 22)
+        if withDelete then
+            At(deleteButton, COL_X, y, COL_W)
+            y = y + 32
+        end
+        for i = #ACTIONS, 1, -1 do
+            local button = ACTIONS[i]
+            button:SetShown(show[button] and true or false)
+            if show[button] then
+                At(button, COL_X, y, COL_W)
+                y = y + 26
+            end
+        end
+        deleteButton:SetShown(withDelete and true or false)
+    end
 
     function page.Refresh()
         local entries = Entries()
@@ -734,16 +782,20 @@ function ns.CreateFinderPage(frame, size)
         end
         current = picked and labels[picked] or nil
         list:SetItems(items, picked)
-        setsButton:SetEnabled(mode ~= "sets")
-        buildsButton:SetEnabled(mode ~= "builds")
-        mineButton:SetEnabled(mode ~= "mine")
+        for _, tab in ipairs(modeTabs) do tab:SetSelected(tab.mode == mode) end
+        search:SetShown(mode ~= "mine")
+        local browsingSets = mode == "sets" and current == nil
+        for _, control in ipairs(setsControls) do control:SetShown(browsingSets) end
+        dpsOnly:SetShown(browsingSets)
+        myClass:SetShown(browsingSets or mode == "builds")
+        At(myClass, browsingSets and 290 or 0, -29)
         saveTalents:SetShown(mode == "builds")
         list:SetShown(mode ~= "sets")
         PlaceEmpty(mode == "sets")
-        for _, control in ipairs(setsControls) do control:SetShown(mode == "sets") end
         searchHint:SetShown(query == "" and not search:HasFocus())
 
         local total = mode == "sets" and #ns.Share.SharedSets() or #ns.Share.SharedBuilds()
+        count:SetShown(mode ~= "sets")
         if mode == "mine" then
             count:SetText(L["Click one to share it or keep it to yourself."])
         else
@@ -769,7 +821,7 @@ function ns.CreateFinderPage(frame, size)
             for _, check in ipairs(mineFrame.choices) do check:SetChecked((ns.db.share and ns.Share.Scope() or "none") == check.choice) end
             sendNow:SetEnabled(ns.db.share and true or false)
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton,
-                deleteButton, browse, backButton, simButton, commentsButton }) do
+                deleteButton, browse, backButton, simButton, commentsButton, dpsOnly, myClass }) do
                 region:Hide()
             end
             return
@@ -793,17 +845,15 @@ function ns.CreateFinderPage(frame, size)
         end
 
         local isSets = mode == "sets"
-        -- Sets with nothing picked: the browser takes the right side.
+        -- Sets with nothing picked: the browser takes the whole page.
         local browsing = isSets and current == nil
         browse:SetShown(browsing)
         backButton:SetShown(isSets and current ~= nil)
-        commentsButton:SetShown(isSets and current ~= nil and not current.mine)
         if isSets and current and not current.mine then
             local owner = ns.Share.Owners()[current.owner]
             local n = ns.Comments.Count(owner and owner.sets and owner.sets[current.id])
             commentsButton:SetText(n > 0 and L["Comments (%d)"]:format(n) or L["Comments"])
         end
-        title:SetWidth(isSets and current and ns.DOLL_WIDTH - 184 or ns.DOLL_WIDTH)
         if browsing then
             for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton, simButton, commentsButton }) do
                 region:Hide()
@@ -814,12 +864,26 @@ function ns.CreateFinderPage(frame, size)
         doll:SetShown(isSets)
         summary:SetShown(isSets)
         details:SetShown(not isSets)
-        equipButton:SetShown(isSets)
-        needButton:SetShown(isSets)
-        simButton:SetShown(isSets and ns.Exporter() ~= nil)
-        deleteButton:SetShown(not isSets and current ~= nil and current.mine == true)
-        saveButton:SetShown(not (current and current.mine))
-        for _, region in ipairs({ title, info, talentsButton }) do region:Show() end
+        if isSets then
+            -- Picked set: name next to Back, the doll, and the column with what it says + the buttons.
+            At(title, 80, -33, size.width - 84)
+            At(doll, 0, TOP)
+            At(info, COL_X, TOP, COL_W)
+            At(summary, COL_X, TOP - 84, COL_W)
+        else
+            At(title, MID_X, TOP, MID_W)
+            At(info, MID_X, TOP - 18, MID_W)
+            At(details, MID_X, TOP - 64, MID_W)
+        end
+        StackActions({
+            [equipButton] = isSets,
+            [saveButton] = current ~= nil and not current.mine,
+            [needButton] = isSets,
+            [talentsButton] = current ~= nil,
+            [simButton] = isSets and ns.Exporter() ~= nil,
+            [commentsButton] = isSets and current ~= nil and not current.mine,
+        }, not isSets and current ~= nil and current.mine == true)
+        for _, region in ipairs({ title, info }) do region:Show() end
 
         if not current then
             title:SetText(isSets and L["Gear sets other players share"] or L["Talent builds"])
@@ -835,22 +899,22 @@ function ns.CreateFinderPage(frame, size)
             if current.class then table.insert(bits, ns.Plan.ClassName(current.class) .. (current.level and (" " .. current.level) or "")) end
             if not current.mine and current.seen then table.insert(bits, L["seen %s"]:format(ns.Ago(current.seen))) end
             local line = table.concat(bits, ", ")
-            if current.description then line = "|cffd8c8a0" .. current.description .. "|r  |cff9d9d9d" .. line .. "|r" end
+            if current.description then line = "|cffd8c8a0" .. current.description .. "|r\n|cff9d9d9d" .. line .. "|r" end
             info:SetText(line)
             if isSets then
                 local rows = Rows()
                 doll:SetRows(rows)
                 local text = HaveText(rows)
                 if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then
-                    text = text .. "   |cffff8040" .. L["Reported %d DPS seems wrong. Sim it yourself?"]:format(math.floor(current.dps.value + 0.5)) .. "|r"
+                    text = text .. "\n|cffff8040" .. L["Reported %d DPS seems wrong. Sim it yourself?"]:format(math.floor(current.dps.value + 0.5)) .. "|r"
                 elseif current.dps then
-                    text = text .. "   " .. ns.Dps.SharedText(current.dps, current.items, current.talents, current.token)
+                    text = text .. "\n" .. ns.Dps.SharedText(current.dps, current.items, current.talents, current.token)
                 else
                     local talents = TalentsText(current.talents, current.class)
-                    if talents then text = text .. "   " .. talents end
+                    if talents then text = text .. "\n" .. talents end
                 end
                 if ns.Plan.OtherClass({ class = current.class }) then
-                    text = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(current.class)) .. "|r   " .. text
+                    text = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(current.class)) .. "|r\n" .. text
                 end
                 summary:SetText(text)
             else

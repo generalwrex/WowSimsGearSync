@@ -5,12 +5,19 @@ local _, ns = ...
 local L = ns.L
 
 local button
-local RADIUS = 80 -- from the minimap's center to the button's
+---From the minimap's center to the button's: just outside the minimap's edge, whatever its size
+---(the Forever minimap is the big modern one, not the old 140 px one).
+local function Radius()
+    local width = Minimap:GetWidth() or 140
+    if width <= 0 then width = 140 end
+    return width / 2 + 5
+end
 
 local function Place()
     local angle = math.rad(ns.db.minimap.angle or 200)
+    local radius = Radius()
     button:ClearAllPoints()
-    button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * RADIUS, math.sin(angle) * RADIUS)
+    button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
 end
 
 local function Create()
@@ -54,6 +61,8 @@ local function Create()
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Keep it on the edge when the minimap changes size (other addons, the game's own setting).
+    Minimap:HookScript("OnSizeChanged", function() if button then Place() end end)
 end
 
 function ns.UpdateMinimapButton()
