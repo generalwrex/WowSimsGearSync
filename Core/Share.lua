@@ -175,7 +175,7 @@ function Share.SharedSets()
     for ownerName, owner in pairs(Owners()) do
         for id, set in pairs(owner.sets or {}) do
             if set.count and Count(set.items) >= set.count and set.name then
-                table.insert(list, { owner = ownerName, id = id, name = set.name, description = set.description,
+                table.insert(list, { owner = ownerName, id = id, name = set.name, description = set.description, rev = set.rev,
                     class = set.class, level = set.level, talents = set.talents, items = set.items,
                     count = set.count, seen = owner.seen, version = owner.version })
             end
