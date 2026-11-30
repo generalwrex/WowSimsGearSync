@@ -10,6 +10,47 @@ local SLOT_SIZE = 37
 local SLOT_STEP = 44
 
 ns.DOLL_WIDTH = 400
+
+-- Dressing models in a set. TryOn skips items the client hasn't loaded yet, so those are asked
+-- for, and every model showing a set is dressed again as they arrive (GET_ITEM_INFO_RECEIVED).
+local dressed = setmetatable({}, { __mode = "k" }) -- [model] = true
+local waiting = {}                                 -- [itemID] = true while it loads
+local asked = {}                                   -- [itemID] = true: asked once, never again
+local redressQueued = false
+
+---Dress a model (model.rows = the set's item rows) in every piece, owned or not.
+function ns.DressModel(model)
+    local rows = model.rows
+    if not rows or #rows == 0 then return end
+    dressed[model] = true
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    ns.Safely("dress model", function()
+        model:Undress()
+        for _, row in ipairs(rows) do
+            if not asked[row.id] and getInfo and not getInfo(row.id) and C_Item and C_Item.RequestLoadItemDataByID then
+                asked[row.id] = true
+                waiting[row.id] = true
+                C_Item.RequestLoadItemDataByID(row.id)
+            end
+            model:TryOn(row.link or ("item:" .. row.id))
+        end
+    end)
+end
+
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, id, success)
+    if not waiting[id] then return end
+    waiting[id] = nil
+    -- An item the game doesn't have: nothing new to show.
+    if success == false then return end
+    if redressQueued then return end
+    redressQueued = true
+    C_Timer.After(0.2, function()
+        redressQueued = false
+        for model in pairs(dressed) do
+            if model:IsVisible() then ns.DressModel(model) end
+        end
+    end)
+end)
 ns.DOLL_HEIGHT = 8 * SLOT_STEP + SLOT_SIZE + 16
 
 local leftSlots = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot" }
@@ -125,16 +166,7 @@ function ns.CreateDoll(parent)
         pcall(self.SetCamDistanceScale, self, self.zoom * CAMERA_DISTANCE)
     end)
     doll.model = model
-    function model.DressInSet()
-        local rows = model.rows
-        if not rows or #rows == 0 then return end
-        pcall(function()
-            model:Undress()
-            for _, row in ipairs(rows) do
-                model:TryOn(row.link or ("item:" .. row.id))
-            end
-        end)
-    end
+    function model.DressInSet() ns.DressModel(model) end
     model:SetScript("OnModelLoaded", function() model.DressInSet() end)
     ---Whose body the model shows: race ID + sex (UnitSex: 2 male, 3 female), nil = your own.
     function doll:SetLook(race, sex)

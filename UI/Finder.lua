@@ -553,14 +553,7 @@ function ns.CreateFinderPage(frame, size)
         model:SetPoint("TOPLEFT", 8 + MINI_SLOT + 4, -36)
         model:SetPoint("BOTTOMRIGHT", card, "TOPRIGHT", -(8 + MINI_SLOT + 4), -36 - 6 * MINI_STEP + 2)
         model:EnableMouse(false)
-        function model.Dress()
-            local rows = model.rows
-            if not rows or #rows == 0 then return end
-            pcall(function()
-                model:Undress()
-                for _, row in ipairs(rows) do model:TryOn(row.link or ("item:" .. row.id)) end
-            end)
-        end
+        function model.Dress() ns.DressModel(model) end
         model:SetScript("OnModelLoaded", function() model.Dress() end)
         card.model = model
         card:SetScript("OnClick", function(self)
