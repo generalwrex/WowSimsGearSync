@@ -230,6 +230,7 @@ end
 local function SendSet(name)
     local set = ns.Sets.All()[name]
     if not set or set.private then return end
+    Share.lastSentAt = time()
     set.shareId = set.shareId or NewId()
     set.rev = set.rev or set.saved or time()
     local plan = set.plan or {}
@@ -243,9 +244,15 @@ end
 local function SendBuild(name)
     local build = ns.Builds.All()[name]
     if not build or build.private then return end
+    Share.lastSentAt = time()
     build.shareId = build.shareId or NewId()
     net.Send("BH", build.shareId, build.rev or build.saved or time(), build.class or "", build.talents, Clean(name, 48), ns.VERSION)
     if build.description then net.Send("BD", build.shareId, build.rev or build.saved or time(), Clean(build.description, 200)) end
+end
+
+---How many sets and builds go out while sharing is on (the first 10 of each that aren't private).
+function Share.SharedCounts()
+    return #SharedSetNames(), #SharedBuildNames()
 end
 
 ---Send everything you share (after login, and when someone new asks; at most every 10 minutes).

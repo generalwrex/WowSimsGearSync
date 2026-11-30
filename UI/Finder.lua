@@ -1,5 +1,6 @@
--- The Finder tab: gear sets and talent builds other Gear Sync players share (and your own builds).
--- Search them, keep to your class, and see each one against yourself: which items you already have
+-- The Finder tab, the home of sharing: gear sets and talent builds other Gear Sync players share
+-- (and your own builds), and "My sharing" with every sharing option and what of yours goes out.
+-- Search, keep to your class, and see each one against yourself: which items you already have
 -- (worn, bags, bank), how far your talents are from the build. Save one as your own, see what you'd
 -- still need, view or learn the talents. Nothing here ranks gear: that's wowsims.com's job.
 
@@ -8,7 +9,7 @@ local L = ns.L
 local W = ns.W
 
 local page
-local mode = "sets"      -- "sets" | "builds"
+local mode = "sets"      -- "sets" | "builds" | "mine"
 local selectedKey
 local query = ""
 
@@ -44,7 +45,19 @@ local function Entries()
     local myClass = select(2, UnitClass("player"))
     local list = {}
     local source
-    if mode == "sets" then
+    if mode == "mine" then
+        for _, name in ipairs(ns.Sets.Names()) do
+            local set = ns.Sets.All()[name]
+            table.insert(list, { kind = "set", name = name, owner = L["You"], mine = true, private = set.private,
+                description = set.description, id = "set:" .. name })
+        end
+        for _, name in ipairs(ns.Builds.Names()) do
+            local build = ns.Builds.All()[name]
+            table.insert(list, { kind = "build", name = name, owner = L["You"], mine = true, private = build.private,
+                description = build.description, id = "build:" .. name })
+        end
+        return list
+    elseif mode == "sets" then
         source = ns.Share.SharedSets()
     else
         source = {}
@@ -108,22 +121,33 @@ local function UsedBy(talents, except)
     return names
 end
 
+---Open the Finder on My sharing.
+function ns.ShowMySharing()
+    mode, selectedKey = "mine", nil
+    ns.Toggle("finder")
+end
+
 function ns.CreateFinderPage(frame, size)
     page = frame
     local leftW, rightX, height = size.leftWidth, size.rightX, size.height
     local current -- the picked entry
     local labels = {}
 
-    local setsButton = W.Button(page, L["Gear sets"], 97, function()
+    local setsButton = W.Button(page, L["Sets"], 58, function()
         mode, selectedKey = "sets", nil
         page.Refresh()
     end)
     setsButton:SetPoint("TOPLEFT", 0, 0)
-    local buildsButton = W.Button(page, L["Talent builds"], 97, function()
+    local buildsButton = W.Button(page, L["Builds"], 62, function()
         mode, selectedKey = "builds", nil
         page.Refresh()
     end)
-    buildsButton:SetPoint("LEFT", setsButton, "RIGHT", 6, 0)
+    buildsButton:SetPoint("LEFT", setsButton, "RIGHT", 4, 0)
+    local mineButton = W.Button(page, L["My sharing"], 72, function()
+        mode, selectedKey = "mine", nil
+        page.Refresh()
+    end)
+    mineButton:SetPoint("LEFT", buildsButton, "RIGHT", 4, 0)
 
     local search = W.EditBox(page, leftW - 8)
     search:SetPoint("TOPLEFT", 6, -28)
@@ -143,6 +167,12 @@ function ns.CreateFinderPage(frame, size)
 
     local list = W.List(page, leftW, height - 78 - 50, function(label)
         local entry = labels[label]
+        if mode == "mine" and entry then
+            -- Clicking one of yours switches it between shared and kept to yourself.
+            if entry.kind == "set" then ns.Sets.SetPrivate(entry.name, not entry.private) else ns.Builds.SetPrivate(entry.name, not entry.private) end
+            page.Refresh()
+            return
+        end
         selectedKey = entry and KeyOf(entry) or nil
         page.Refresh()
     end, function(label)
@@ -192,6 +222,47 @@ function ns.CreateFinderPage(frame, size)
     details:SetPoint("TOPLEFT", rightX, -40)
     details:SetWidth(ns.DOLL_WIDTH)
     details:SetSpacing(4)
+
+    -- My sharing: every sharing option, and what of yours goes out.
+    local mineFrame = CreateFrame("Frame", nil, page)
+    mineFrame:SetPoint("TOPLEFT", rightX, 0)
+    mineFrame:SetSize(size.width - rightX, height)
+    local mineTitle = W.Text(mineFrame, "GameFontNormalLarge", L["Sharing"])
+    mineTitle:SetPoint("TOPLEFT", 0, 0)
+    local mineY = -26
+    local function MineCheck(text, note, key, after)
+        local check = W.Check(mineFrame, text, function() return ns.db[key] end, function(value)
+            ns.db[key] = value
+            if after then after(value) end
+            page.Refresh()
+        end)
+        check:SetPoint("TOPLEFT", 0, mineY)
+        local hint = W.Text(mineFrame, "GameFontDisableSmall", note)
+        hint:SetPoint("TOPLEFT", 28, mineY - 22)
+        hint:SetWidth(size.width - rightX - 30)
+        mineY = mineY - 50
+        return check
+    end
+    MineCheck(L["Share my gear sets and talent builds"],
+        L["Other Gear Sync players on your faction see them in their Finder. Click a set or build on the left to keep it to yourself."],
+        "share", function() ns.Share.SharingChanged() end)
+    MineCheck(L["Find what others share"],
+        L["Joins a hidden addon channel to hear everyone's shared sets and builds (it never shows in chat)."],
+        "finder", function() if ns.Share.net then ns.Share.net.UpdateChannel() end end)
+    MineCheck(L["Send my gear when my group or guild asks"],
+        L["Only what you wear, only to your group or guild, from the Group tab's Ask buttons."], "shareGear")
+    MineCheck(L["Gear set links in chat"],
+        L["Link puts [WowSims: set name] in chat; other Gear Sync players click it to see the set."], "chatLinks")
+    local mineStatus = W.Text(mineFrame, "GameFontHighlight")
+    mineStatus:SetPoint("TOPLEFT", 0, mineY - 6)
+    mineStatus:SetWidth(size.width - rightX)
+    mineStatus:SetSpacing(4)
+    local sendNow = W.Button(mineFrame, L["Send my shares now"], 150, function()
+        ns.Share.SendAll(true)
+        ns.Print(L["Sending your shared sets and builds again."], true)
+        page.Refresh()
+    end)
+    sendNow:SetPoint("BOTTOMLEFT", 0, 0)
 
     local buttonY = -(height - 22)
     local function Rows() return current and current.items and ns.MatchItems(current.items) or {} end
@@ -247,7 +318,13 @@ function ns.CreateFinderPage(frame, size)
         wipe(labels)
         local items, picked = {}, nil
         for _, entry in ipairs(entries) do
-            local label = ("%s  |cff9d9d9d%s|r"):format(entry.name, ClassColored(ns.ShortName(entry.owner), entry.class))
+            local label
+            if mode == "mine" then
+                local state = entry.private and ("|cff9d9d9d" .. L["private"] .. "|r") or ("|cff1eff00" .. L["shared"] .. "|r")
+                label = ("%s  |cff9d9d9d%s|r  %s"):format(entry.name, entry.kind == "set" and L["set"] or L["build"], state)
+            else
+                label = ("%s  |cff9d9d9d%s|r"):format(entry.name, ClassColored(ns.ShortName(entry.owner), entry.class))
+            end
             while labels[label] do label = label .. " " end
             labels[label] = entry
             table.insert(items, label)
@@ -257,16 +334,46 @@ function ns.CreateFinderPage(frame, size)
         list:SetItems(items, picked)
         setsButton:SetEnabled(mode ~= "sets")
         buildsButton:SetEnabled(mode ~= "builds")
+        mineButton:SetEnabled(mode ~= "mine")
         saveTalents:SetShown(mode == "builds")
         searchHint:SetShown(query == "" and not search:HasFocus())
 
         local total = mode == "sets" and #ns.Share.SharedSets() or #ns.Share.SharedBuilds()
-        count:SetText(mode == "sets" and L["%d shared sets"]:format(total) or L["%d shared builds"]:format(total))
+        if mode == "mine" then
+            count:SetText(L["Click one to share it or keep it to yourself."])
+        else
+            count:SetText(mode == "sets" and L["%d shared sets"]:format(total) or L["%d shared builds"]:format(total))
+        end
+        mineFrame:SetShown(mode == "mine")
+        if mode == "mine" then
+            empty:SetText(L["No gear sets or builds of yours yet."])
+            empty:SetShown(#items == 0)
+            local sets, builds = ns.Share.SharedCounts()
+            local lines = {}
+            if ns.db.share then
+                table.insert(lines, "|cff1eff00" .. L["Sharing %d sets and %d builds."]:format(sets, builds) .. "|r")
+                if ns.Share.lastSentAt then table.insert(lines, L["Last sent %s."]:format(ns.Ago(ns.Share.lastSentAt))) end
+            else
+                table.insert(lines, "|cffffd100" .. L["Sharing is off: nobody sees your sets or builds."] .. "|r")
+            end
+            local heard = 0
+            for _ in pairs(ns.Share.net and ns.Share.net.heard or {}) do heard = heard + 1 end
+            table.insert(lines, L["Gear Sync players heard this session: %d"]:format(heard))
+            mineStatus:SetText(table.concat(lines, "\n"))
+            sendNow:SetEnabled(ns.db.share and true or false)
+            for _, region in ipairs({ title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton, deleteButton }) do
+                region:Hide()
+            end
+            return
+        end
+        title:Show()
+        info:Show()
+        talentsButton:Show()
         if #items == 0 then
             if not ns.db.finder then
-                empty:SetText(L["Turn on \"Find what others share\" in Settings to see shared sets and builds."])
+                empty:SetText(L["Turn on \"Find what others share\" under My sharing to see shared sets and builds."])
             elseif total == 0 and mode == "sets" then
-                empty:SetText(L["Nobody's shared a gear set yet. Turn on sharing in Settings so others see yours."])
+                empty:SetText(L["Nobody's shared a gear set yet. Turn on sharing under My sharing so others see yours."])
             elseif total == 0 then
                 empty:SetText(L["No talent builds yet. Save yours below, or wait for others to share theirs."])
             else

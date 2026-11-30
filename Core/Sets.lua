@@ -241,6 +241,93 @@ function Sets.EquipRows(rows, label, onDone)
     Step(1)
 end
 
+---Take worn items off into free bag slots, one per step, out of combat.
+---@param slots integer[]|nil slot IDs; nil takes off everything you wear
+---@param label string|nil the set's name, for the messages
+function Sets.Unequip(slots, label)
+    if InCombatLockdown() then
+        ns.Print(L["You can't change gear in combat."], true)
+        return
+    end
+    if running then return end
+    local queue = {}
+    for _, slotId in ipairs(slots or ns.SLOTS) do
+        if GetInventoryItemLink("player", slotId) then table.insert(queue, slotId) end
+    end
+    if #queue == 0 then
+        ns.Print(label and L["You're not wearing anything from \"%s\"."]:format(label) or L["You're not wearing anything to take off."], true)
+        return
+    end
+    running = true
+    local done, used = 0, {}
+    local function FreeSlot()
+        for bag = 0, NUM_BAG_SLOTS or 4 do
+            -- Only normal bags take gear (not a quiver, soul or profession bag).
+            local free, family = 0, 0
+            if C_Container.GetContainerNumFreeSlots then free, family = C_Container.GetContainerNumFreeSlots(bag) end
+            if (family or 0) == 0 and (free or 0) > 0 then
+                for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+                    if not C_Container.GetContainerItemLink(bag, slot) and not used[bag .. ":" .. slot] then return bag, slot end
+                end
+            end
+        end
+    end
+    local function Finish(message)
+        running = false
+        ns.Print(message, true)
+        if ns.RefreshWindow then ns.RefreshWindow() end
+    end
+    local function Step(index)
+        if index > #queue then
+            Finish(label and L["Took off \"%s\" (%d items)."]:format(label, done) or L["Took off %d items."]:format(done))
+            return
+        end
+        if InCombatLockdown() then
+            Finish(L["Stopped: you entered combat."])
+            return
+        end
+        local bag, slot = FreeSlot()
+        if not bag then
+            Finish(L["Your bags are full: took off %d of %d items."]:format(done, #queue))
+            return
+        end
+        ns.Safely("unequip", function()
+            ClearCursor()
+            if not GetInventoryItemLink("player", queue[index]) then return end
+            used[bag .. ":" .. slot] = true
+            PickupInventoryItem(queue[index])
+            C_Container.PickupContainerItem(bag, slot)
+            ClearCursor()
+            done = done + 1
+        end)
+        C_Timer.After(EQUIP_STEP_DELAY, function() Step(index + 1) end)
+    end
+    Step(1)
+end
+
+---Take off the pieces of a set you're wearing.
+function Sets.UnequipSet(name)
+    local set = Sets.All()[name]
+    if not set then return end
+    local slots = {}
+    for _, row in ipairs(Sets.Rows(name)) do
+        if row.where == "equipped" then
+            -- Rings, trinkets and weapons can be worn in the other slot of the pair.
+            local paired = ns.PAIRED[row.slotId]
+            if GetInventoryItemLink("player", row.slotId) == row.link then
+                table.insert(slots, row.slotId)
+            elseif paired and GetInventoryItemLink("player", paired) == row.link then
+                table.insert(slots, paired)
+            end
+        end
+    end
+    if #slots == 0 then
+        ns.Print(L["You're not wearing anything from \"%s\"."]:format(name), true)
+        return
+    end
+    Sets.Unequip(slots, name)
+end
+
 function Sets.Equip(name, onDone)
     if Sets.All()[name] then Sets.EquipRows(Sets.Rows(name), name, onDone) end
 end

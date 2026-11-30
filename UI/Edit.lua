@@ -43,7 +43,7 @@ local function Create()
     shareCheck = W.Check(frame, L["Share this one with other Gear Sync players"], function() return shareValue end,
         function(value) shareValue = value end)
     shareCheck:SetPoint("TOPLEFT", 18, -186)
-    shareCheck.note = W.Text(frame, "GameFontDisableSmall", L["Only while sharing is on in Settings."])
+    shareCheck.note = W.Text(frame, "GameFontDisableSmall", L["Only while sharing is on (Finder tab, My sharing)."])
     shareCheck.note:SetPoint("TOPLEFT", 46, -208)
 
     local saveButton = W.Button(frame, L["Save"], 110, Save)

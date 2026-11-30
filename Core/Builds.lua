@@ -53,3 +53,11 @@ function Builds.Delete(name)
     ns.Print(L["Deleted the build \"%s\"."]:format(name))
     if ns.Share then ns.Share.BuildRemoved(build) end
 end
+
+---Keep a build to yourself (true) or share it when sharing is on (false).
+function Builds.SetPrivate(name, private)
+    local build = Builds.All()[name]
+    if not build then return end
+    build.private = private and true or nil
+    if ns.Share then ns.Share.BuildChanged(name) end
+end
