@@ -227,9 +227,19 @@ function ns.CreateFinderPage(frame, size)
         return entry and entry.description
     end)
     list:SetPoint("TOPLEFT", 0, -102)
-    local empty = W.Text(list, "GameFontDisable")
-    empty:SetPoint("TOPLEFT", 10, -10)
+    -- "Nothing here" text: inside the list (Builds, My sharing) or where the cards go (Sets).
+    local empty = W.Text(page, "GameFontDisable")
     empty:SetWidth(leftW - 20)
+    local function PlaceEmpty(sets)
+        empty:ClearAllPoints()
+        if sets then
+            empty:SetPoint("TOPLEFT", page, "TOPLEFT", rightX + 10, -10)
+            empty:SetWidth(size.width - rightX - 20)
+        else
+            empty:SetPoint("TOPLEFT", list, "TOPLEFT", 10, -10)
+            empty:SetWidth(leftW - 20)
+        end
+    end
 
     local count = W.Text(page, "GameFontDisableSmall")
     count:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 2, -6)
@@ -409,18 +419,18 @@ function ns.CreateFinderPage(frame, size)
     browse:SetPoint("TOPLEFT", rightX, 0)
     browse:SetSize(size.width - rightX, height)
     local browsePage = 1
-    local sortLabel = W.Text(browse, "GameFontNormal", L["Sort"])
-    sortLabel:SetPoint("TOPLEFT", 0, -4)
+    local sortLabel = W.Text(page, "GameFontNormal", L["Sort by"])
+    sortLabel:SetPoint("TOPLEFT", 2, -104)
     -- Sorting: a dropdown (newest, most I have, DPS, name) and a button that flips the order.
     local SORTS = { { value = "newest", text = L["Newest"] }, { value = "have", text = L["Most I have"] },
         { value = "dps", text = L["DPS"] }, { value = "name", text = L["Name"] } }
-    local sortDrop = W.Dropdown(browse, 140, SORTS, function() return ns.db.finderSort or "newest" end, function(value)
+    local sortDrop = W.Dropdown(page, leftW - 32, SORTS, function() return ns.db.finderSort or "newest" end, function(value)
         ns.db.finderSort, ns.db.finderSortReverse = value, false
         browsePage = 1
         page.Refresh()
     end)
-    sortDrop:SetPoint("TOPLEFT", 36, 0)
-    local reverse = CreateFrame("Button", nil, browse, "UIPanelButtonTemplate")
+    sortDrop:SetPoint("TOPLEFT", 0, -120)
+    local reverse = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     reverse:SetSize(26, 22)
     reverse:SetPoint("LEFT", sortDrop, "RIGHT", 4, 0)
     reverse.arrow = reverse:CreateTexture(nil, "OVERLAY")
@@ -437,6 +447,78 @@ function ns.CreateFinderPage(frame, size)
         GameTooltip:Show()
     end)
     reverse:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- View: cards, or small paper dolls (every slot in its place).
+    local viewLabel = W.Text(page, "GameFontNormal", L["View"])
+    viewLabel:SetPoint("TOPLEFT", 2, -150)
+    local VIEWS = { { value = "cards", text = L["Cards"] }, { value = "dolls", text = L["Paper dolls"] } }
+    local viewDrop = W.Dropdown(page, leftW, VIEWS, function() return ns.db.finderView or "cards" end, function(value)
+        ns.db.finderView = value
+        browsePage = 1
+        page.Refresh()
+    end)
+    viewDrop:SetPoint("TOPLEFT", 0, -166)
+    local setsControls = { sortLabel, sortDrop, reverse, viewLabel, viewDrop }
+
+    -- Paper doll view: four sets a page, each a small character sheet.
+    local MINI_W, MINI_H, MINI_GAP = 197, 220, 6
+    local MINI_LEFT = { INVSLOT_HEAD, INVSLOT_NECK, INVSLOT_SHOULDER, INVSLOT_BACK, INVSLOT_CHEST, INVSLOT_WRIST }
+    local MINI_RIGHT = { INVSLOT_HAND, INVSLOT_WAIST, INVSLOT_LEGS, INVSLOT_FEET, INVSLOT_FINGER1, INVSLOT_FINGER2,
+        INVSLOT_TRINKET1, INVSLOT_TRINKET2 }
+    local MINI_BOTTOM = { INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED }
+    local minis = {}
+    local function CreateMini(i)
+        local card = CreateFrame("Button", nil, browse, "BackdropTemplate")
+        card:SetBackdrop(W.BACKDROP)
+        card:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
+        card:SetBackdropBorderColor(0.4, 0.4, 0.4)
+        if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
+        card:SetSize(MINI_W, MINI_H)
+        card:SetPoint("TOPLEFT", ((i - 1) % 2) * (MINI_W + MINI_GAP), -math.floor((i - 1) / 2) * (MINI_H + MINI_GAP))
+        card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        card.name = W.Text(card, "GameFontNormal")
+        card.name:SetPoint("TOPLEFT", 8, -6)
+        card.name:SetWidth(MINI_W - 16)
+        card.name:SetWordWrap(false)
+        card.by = W.Text(card, "GameFontHighlightSmall")
+        card.by:SetPoint("TOPLEFT", 8, -20)
+        card.by:SetWidth(MINI_W - 16)
+        card.by:SetWordWrap(false)
+        card.slots = {}
+        local function Slot(slotId, x, y)
+            local icon = card:CreateTexture(nil, "ARTWORK")
+            icon:SetSize(20, 20)
+            icon:SetPoint("TOPLEFT", x, y)
+            card.slots[slotId] = icon
+        end
+        for j, slotId in ipairs(MINI_LEFT) do Slot(slotId, 8, -38 - (j - 1) * 22) end
+        for j, slotId in ipairs(MINI_RIGHT) do Slot(slotId, MINI_W - 28, -38 - (j - 1) * 22) end
+        for j, slotId in ipairs(MINI_BOTTOM) do Slot(slotId, 8 + 34 + (j - 1) * 22, -38 - 6 * 22 - 6) end
+        card.have = W.Text(card, "GameFontHighlightSmall")
+        card.have:SetPoint("TOP", card, "TOP", 0, -64)
+        card.have:SetWidth(MINI_W - 70)
+        card.have:SetJustifyH("CENTER")
+        card.line = W.Text(card, "GameFontHighlightSmall")
+        card.line:SetPoint("TOP", card, "TOP", 0, -84)
+        card.line:SetWidth(MINI_W - 70)
+        card.line:SetJustifyH("CENTER")
+        card:SetScript("OnClick", function(self)
+            if not self.entry then return end
+            selectedKey = KeyOf(self.entry)
+            page.Refresh()
+        end)
+        card:SetScript("OnEnter", function(self)
+            local entry = self.entry
+            if not entry then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(entry.name)
+            if entry.description then GameTooltip:AddLine(entry.description, 0.85, 0.78, 0.63, true) end
+            GameTooltip:AddLine(L["Click to see it on the doll."], 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
+        card:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        minis[i] = card
+        return card
+    end
     local cards = {}
     local function CreateCard(i)
         local card = CreateFrame("Button", nil, browse, "BackdropTemplate")
@@ -445,7 +527,7 @@ function ns.CreateFinderPage(frame, size)
         card:SetBackdropBorderColor(0.4, 0.4, 0.4)
         if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
         card:SetSize(CARD_W, CARD_H)
-        card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + CARD_GAP), -28 - math.floor((i - 1) / 2) * (CARD_H + CARD_GAP))
+        card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + CARD_GAP), -math.floor((i - 1) / 2) * (CARD_H + CARD_GAP))
         card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         card.name = W.Text(card, "GameFontNormal")
         card.name:SetPoint("TOPLEFT", 8, -7)
@@ -516,10 +598,57 @@ function ns.CreateFinderPage(frame, size)
         local desc = SORT_DEFAULT_DESC[sort]
         if ns.db.finderSortReverse then desc = not desc end
         reverse.arrow:SetTexture(desc and "Interface\\Buttons\\Arrow-Down-Up" or "Interface\\Buttons\\Arrow-Up-Up")
+        viewDrop:Update()
         local list = entries
-        local pages = math.max(1, math.ceil(#list / PER_PAGE))
+        local dolls = (ns.db.finderView or "cards") == "dolls"
+        local perPage = dolls and 4 or PER_PAGE
+        local pages = math.max(1, math.ceil(#list / perPage))
         browsePage = math.min(math.max(1, browsePage), pages)
-        for i = 1, PER_PAGE do
+        for _, card in ipairs(dolls and cards or minis) do card:Hide() end
+        if dolls then
+            for i = 1, 4 do
+                local entry = list[(browsePage - 1) * 4 + i]
+                local card = minis[i] or CreateMini(i)
+                card.entry = entry
+                if entry then
+                    card.name:SetText(entry.name)
+                    card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)) .. "  |cff9d9d9d"
+                        .. (entry.class and ns.Plan.ClassName(entry.class) or "") .. "|r")
+                    local rows = {}
+                    for _, row in ipairs(ns.MatchItems(entry.items or {})) do rows[row.slotId] = row end
+                    for slotId, icon in pairs(card.slots) do
+                        local row = rows[slotId]
+                        if row then
+                            icon:SetTexture(ns.ItemIcon(row.id))
+                            icon:SetDesaturated(row.where == "missing")
+                            icon:SetAlpha(1)
+                        else
+                            icon:SetTexture(134400)
+                            icon:SetDesaturated(true)
+                            icon:SetAlpha(0.25)
+                        end
+                    end
+                    local have, total = HaveCount(entry)
+                    local color = have == total and "|cff1eff00" or (have == 0 and "|cffff4040" or "|cffffd100")
+                    card.have:SetText(color .. L["You have %d of %d"]:format(have, total) .. "|r")
+                    local line
+                    if ns.Plan.OtherClass({ class = entry.class }) then
+                        line = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(entry.class)) .. "|r"
+                    elseif entry.dps and ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token) then
+                        line = "|cffff8040" .. L["DPS seems wrong"] .. "|r"
+                    elseif entry.dps then
+                        line = ns.Dps.SharedText(entry.dps, entry.items, entry.talents, entry.token)
+                    else
+                        line = entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""
+                    end
+                    card.line:SetText(line)
+                    card:Show()
+                else
+                    card:Hide()
+                end
+            end
+        end
+        for i = 1, dolls and 0 or PER_PAGE do
             local entry = list[(browsePage - 1) * PER_PAGE + i]
             local card = cards[i] or CreateCard(i)
             card.entry = entry
@@ -599,6 +728,9 @@ function ns.CreateFinderPage(frame, size)
         buildsButton:SetEnabled(mode ~= "builds")
         mineButton:SetEnabled(mode ~= "mine")
         saveTalents:SetShown(mode == "builds")
+        list:SetShown(mode ~= "sets")
+        PlaceEmpty(mode == "sets")
+        for _, control in ipairs(setsControls) do control:SetShown(mode == "sets") end
         searchHint:SetShown(query == "" and not search:HasFocus())
 
         local total = mode == "sets" and #ns.Share.SharedSets() or #ns.Share.SharedBuilds()
