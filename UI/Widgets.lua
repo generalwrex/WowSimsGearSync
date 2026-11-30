@@ -106,7 +106,12 @@ function W.Window(name, width, height, strata, withBar, portrait)
         if native then
             -- Our own background under the frame's art: the flat themes hide that art, and the
             -- window would be see-through without this (the theme colors it).
-            local bg = window:CreateTexture(nil, "BACKGROUND", nil, -8)
+            -- A solid base first: nothing from the world (nameplates, chat) shows through the window.
+            local base = window:CreateTexture(nil, "BACKGROUND", nil, -8)
+            base:SetPoint("TOPLEFT", 2, -2)
+            base:SetPoint("BOTTOMRIGHT", -2, 2)
+            base:SetColorTexture(0, 0, 0, 1)
+            local bg = window:CreateTexture(nil, "BACKGROUND", nil, -7)
             bg:SetPoint("TOPLEFT", 2, -2)
             bg:SetPoint("BOTTOMRIGHT", -2, 2)
             ns.Theme.Background(bg, window)
@@ -360,13 +365,22 @@ end
 ---@param set fun(value: any)
 function W.Dropdown(parent, width, options, get, set)
     local button = W.Button(parent, "", width)
-    local arrow = button:CreateTexture(nil, "OVERLAY")
+    -- On its own little frame: the themes skin a button by hiding its textures, and this one stays.
+    local holder = CreateFrame("Frame", nil, button)
+    holder:SetAllPoints()
+    holder:SetFrameLevel(button:GetFrameLevel() + 2)
+    local arrow = holder:CreateTexture(nil, "OVERLAY")
     arrow:SetSize(14, 14)
     arrow:SetPoint("RIGHT", -6, 0)
     arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     arrow:SetRotation(-math.pi / 2)
     local menu = W.Box(button)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    -- Solid under the box's tinted backdrop, so what's behind the open menu doesn't show through.
+    local solid = menu:CreateTexture(nil, "BACKGROUND", nil, -8)
+    solid:SetPoint("TOPLEFT", 3, -3)
+    solid:SetPoint("BOTTOMRIGHT", -3, 3)
+    solid:SetColorTexture(0.06, 0.06, 0.07, 1)
     menu:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, -2)
     menu:SetSize(width, #options * 20 + 10)
     menu:EnableMouse(true)

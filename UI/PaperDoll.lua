@@ -5,7 +5,7 @@
 local _, ns = ...
 local L = ns.L
 
-local CAMERA_DISTANCE = 1.6 -- above 1 pulls back so the head isn't cut off
+local CAMERA_DISTANCE = 1.2 -- above 1 pulls back so the head isn't cut off
 local SLOT_SIZE = 37
 local SLOT_STEP = 44
 
@@ -125,6 +125,21 @@ function ns.CreateDoll(parent)
         pcall(self.SetCamDistanceScale, self, self.zoom * CAMERA_DISTANCE)
     end)
     doll.model = model
+    function model.DressInSet()
+        local rows = model.rows
+        if not rows or #rows == 0 then return end
+        pcall(function()
+            model:Undress()
+            for _, row in ipairs(rows) do
+                model:TryOn(row.link or ("item:" .. row.id))
+            end
+        end)
+    end
+    model:SetScript("OnModelLoaded", function() model.DressInSet() end)
+    ---Whose body the model shows: race ID + sex (UnitSex: 2 male, 3 female), nil = your own.
+    function doll:SetLook(race, sex)
+        model.race, model.sex = race, sex
+    end
 
     function doll:SetRows(rows)
         local bySlot = {}
@@ -159,24 +174,20 @@ function ns.CreateDoll(parent)
             end
         end
 
-        -- Dress the model in every item, owned or not, to preview the whole set.
-        local function Dress()
-            pcall(function()
-                model:SetUnit("player")
-                if model.SetPortraitZoom then model:SetPortraitZoom(0) end
-                if model.SetCamDistanceScale then model:SetCamDistanceScale(model.zoom * CAMERA_DISTANCE) end
-                if model.SetPosition then model:SetPosition(0, 0, 0) end
-                if #rows > 0 then
-                    model:Undress()
-                    for _, row in ipairs(rows) do
-                        model:TryOn(row.link or ("item:" .. row.id))
-                    end
-                end
-            end)
-        end
-        Dress()
-        -- The model loads in the background; dress it again once it has.
-        C_Timer.After(0.3, Dress)
+        -- Dress the model in every item, owned or not, to preview the whole set. The model loads in
+        -- the background and drops anything tried on before that, so it's dressed again once it has
+        -- loaded (OnModelLoaded) and after short waits for clients that don't send that.
+        model.rows = rows
+        pcall(function()
+            model:SetUnit("player")
+            if model.SetPortraitZoom then model:SetPortraitZoom(0) end
+            if model.SetCamDistanceScale then model:SetCamDistanceScale(model.zoom * CAMERA_DISTANCE) end
+            if model.SetPosition then model:SetPosition(0, 0, 0) end
+            if model.race and model.SetCustomRace then model:SetCustomRace(model.race, (model.sex or 2) - 2) end
+        end)
+        model.DressInSet()
+        C_Timer.After(0.3, model.DressInSet)
+        C_Timer.After(1, model.DressInSet)
     end
 
     return doll

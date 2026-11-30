@@ -36,6 +36,21 @@ local function Fuzzy(text, q)
     return true
 end
 
+---A race's name from its ID ("Undead"), or "".
+local function RaceName(race)
+    local info = race and C_CreatureInfo and C_CreatureInfo.GetRaceInfo and C_CreatureInfo.GetRaceInfo(race)
+    return info and info.raceName or ""
+end
+
+---"Undead Mage 60" (whatever's known of it).
+local function Who(entry)
+    local bits = {}
+    if entry.race then bits[#bits + 1] = RaceName(entry.race) end
+    if entry.class then bits[#bits + 1] = ns.Plan.ClassName(entry.class) end
+    if entry.level then bits[#bits + 1] = tostring(entry.level) end
+    return (table.concat(bits, " "):gsub("^%s+", ""))
+end
+
 local function ClassColored(name, class)
     local color = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
     if color and color.colorStr then return "|c" .. color.colorStr .. name .. "|r" end
@@ -431,7 +446,7 @@ function ns.CreateFinderPage(frame, size)
 
     -- The browser: with no set picked, shared sets show as cards (8 a page), sorted by newest,
     -- by how many pieces you already have, or by name. Click a card to open it on the doll.
-    local CARD_W, CARD_H, CARD_GAP = 200, 98, 8
+    local CARD_W, CARD_H, CARD_GAP = 200, 122, 8
     local PER_PAGE = 9
     local ICON_SLOTS = { INVSLOT_MAINHAND, INVSLOT_HEAD, INVSLOT_SHOULDER, INVSLOT_CHEST, INVSLOT_LEGS, INVSLOT_HAND,
         INVSLOT_TRINKET1, INVSLOT_TRINKET2 }
@@ -457,9 +472,13 @@ function ns.CreateFinderPage(frame, size)
     local reverse = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     reverse:SetSize(26, 22)
     reverse:SetPoint("LEFT", sortDrop, "RIGHT", 4, 0)
-    reverse.arrow = reverse:CreateTexture(nil, "OVERLAY")
-    reverse.arrow:SetSize(12, 12)
+    local arrowHolder = CreateFrame("Frame", nil, reverse) -- kept out of the theme's button skin
+    arrowHolder:SetAllPoints()
+    arrowHolder:SetFrameLevel(reverse:GetFrameLevel() + 2)
+    reverse.arrow = arrowHolder:CreateTexture(nil, "OVERLAY")
+    reverse.arrow:SetSize(14, 14)
     reverse.arrow:SetPoint("CENTER")
+    reverse.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
     reverse:SetScript("OnClick", function()
         ns.db.finderSortReverse = not ns.db.finderSortReverse
         browsePage = 1
@@ -510,7 +529,7 @@ function ns.CreateFinderPage(frame, size)
         card.name:SetWordWrap(false)
         card.by = W.Text(card, "GameFontHighlightSmall")
         card.by:SetPoint("TOPLEFT", 8, -20)
-        card.by:SetWidth(MINI_W - 16)
+        card.by:SetWidth(MINI_W - 16 - 92)
         card.by:SetWordWrap(false)
         card.slots = {}
         local function Slot(slotId, x, y)
@@ -522,14 +541,32 @@ function ns.CreateFinderPage(frame, size)
         for j, slotId in ipairs(MINI_LEFT) do Slot(slotId, 8, -36 - (j - 1) * MINI_STEP) end
         for j, slotId in ipairs(MINI_RIGHT) do Slot(slotId, MINI_W - 8 - MINI_SLOT, -36 - (j - 1) * MINI_STEP) end
         for j, slotId in ipairs(MINI_BOTTOM) do Slot(slotId, 8 + 34 + (j - 1) * MINI_STEP, -36 - 6 * MINI_STEP - 4) end
+        -- "You have" on the name line's right, the class/DPS line next to the weapons, and a small
+        -- model dressed in the set between the slot columns.
         card.have = W.Text(card, "GameFontHighlightSmall")
-        card.have:SetPoint("TOP", card, "TOP", 0, -64)
-        card.have:SetWidth(MINI_W - 70)
-        card.have:SetJustifyH("CENTER")
+        card.have:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -20)
+        card.have:SetWidth(90)
+        card.have:SetJustifyH("RIGHT")
+        card.have:SetWordWrap(false)
         card.line = W.Text(card, "GameFontHighlightSmall")
-        card.line:SetPoint("TOP", card, "TOP", 0, -84)
-        card.line:SetWidth(MINI_W - 70)
-        card.line:SetJustifyH("CENTER")
+        card.line:SetPoint("TOPLEFT", card, "TOPLEFT", 8 + 34 + 3 * MINI_STEP + 4, -36 - 6 * MINI_STEP - 2)
+        card.line:SetWidth(MINI_W - (8 + 34 + 3 * MINI_STEP + 4) - 8 - MINI_SLOT - 4)
+        card.line:SetJustifyH("LEFT")
+        card.line:SetWordWrap(true)
+        local model = CreateFrame("DressUpModel", nil, card)
+        model:SetPoint("TOPLEFT", 8 + MINI_SLOT + 4, -36)
+        model:SetPoint("BOTTOMRIGHT", card, "TOPRIGHT", -(8 + MINI_SLOT + 4), -36 - 6 * MINI_STEP + 2)
+        model:EnableMouse(false)
+        function model.Dress()
+            local rows = model.rows
+            if not rows or #rows == 0 then return end
+            pcall(function()
+                model:Undress()
+                for _, row in ipairs(rows) do model:TryOn(row.link or ("item:" .. row.id)) end
+            end)
+        end
+        model:SetScript("OnModelLoaded", function() model.Dress() end)
+        card.model = model
         card:SetScript("OnClick", function(self)
             if not self.entry then return end
             selectedKey = KeyOf(self.entry)
@@ -569,8 +606,9 @@ function ns.CreateFinderPage(frame, size)
         card.icons = {}
         for j = 1, #ICON_SLOTS do
             local icon = card:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(20, 20)
-            icon:SetPoint("TOPLEFT", 8 + (j - 1) * 22, -40)
+            icon:SetSize(21, 21)
+            icon:SetPoint("TOPLEFT", 8 + (j - 1) * 23, -40)
+            icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
             card.icons[j] = icon
         end
         card.have = W.Text(card, "GameFontHighlightSmall")
@@ -581,6 +619,10 @@ function ns.CreateFinderPage(frame, size)
         card.talents:SetPoint("TOPLEFT", 8, -82)
         card.talents:SetWidth(CARD_W - 16)
         card.talents:SetWordWrap(false)
+        card.description = W.Text(card, "GameFontDisableSmall")
+        card.description:SetPoint("TOPLEFT", 8, -98)
+        card.description:SetWidth(CARD_W - 16)
+        card.description:SetWordWrap(false)
         card:SetScript("OnClick", function(self)
             if not self.entry then return end
             selectedKey = KeyOf(self.entry)
@@ -626,7 +668,7 @@ function ns.CreateFinderPage(frame, size)
         sortDrop:Update()
         local desc = SORT_DEFAULT_DESC[sort]
         if ns.db.finderSortReverse then desc = not desc end
-        reverse.arrow:SetTexture(desc and "Interface\\Buttons\\Arrow-Down-Up" or "Interface\\Buttons\\Arrow-Up-Up")
+        reverse.arrow:SetRotation(desc and -math.pi / 2 or math.pi / 2)
         viewDrop:Update()
         local list = entries
         local dolls = (ns.db.finderView or "cards") == "dolls"
@@ -641,10 +683,20 @@ function ns.CreateFinderPage(frame, size)
                 card.entry = entry
                 if entry then
                     card.name:SetText(entry.name)
-                    card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)) .. "  |cff9d9d9d"
-                        .. (entry.class and ns.Plan.ClassName(entry.class) or "") .. "|r")
+                    card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)))
+                    local matched = ns.MatchItems(entry.items or {})
                     local rows = {}
-                    for _, row in ipairs(ns.MatchItems(entry.items or {})) do rows[row.slotId] = row end
+                    for _, row in ipairs(matched) do rows[row.slotId] = row end
+                    card.model.rows = matched
+                    pcall(function()
+                        card.model:SetUnit("player")
+                        if card.model.SetPortraitZoom then card.model:SetPortraitZoom(0) end
+                        if card.model.SetCamDistanceScale then card.model:SetCamDistanceScale(1.15) end
+                        if entry.race and card.model.SetCustomRace then card.model:SetCustomRace(entry.race, (entry.sex or 2) - 2) end
+                    end)
+                    card.model.Dress()
+                    C_Timer.After(0.3, card.model.Dress)
+                    C_Timer.After(1, card.model.Dress)
                     for slotId, icon in pairs(card.slots) do
                         local row = rows[slotId]
                         if row then
@@ -652,9 +704,9 @@ function ns.CreateFinderPage(frame, size)
                             icon:SetDesaturated(row.where == "missing")
                             icon:SetAlpha(1)
                         else
-                            icon:SetTexture(134400)
-                            icon:SetDesaturated(true)
-                            icon:SetAlpha(0.25)
+                            icon:SetColorTexture(0, 0, 0, 0.45) -- an empty slot
+                            icon:SetDesaturated(false)
+                            icon:SetAlpha(1)
                         end
                     end
                     local have, total = HaveCount(entry)
@@ -662,13 +714,13 @@ function ns.CreateFinderPage(frame, size)
                     card.have:SetText(color .. L["You have %d of %d"]:format(have, total) .. "|r")
                     local line
                     if ns.Plan.OtherClass({ class = entry.class }) then
-                        line = "|cffff4040" .. L["For a %s"]:format(ns.Plan.ClassName(entry.class)) .. "|r"
+                        line = "|cffff4040" .. ns.Plan.ClassName(entry.class) .. "|r"
                     elseif entry.dps and ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token) then
                         line = "|cffff8040" .. L["DPS seems wrong"] .. "|r"
                     elseif entry.dps then
                         line = ns.Dps.SharedText(entry.dps, entry.items, entry.talents, entry.token)
                     else
-                        line = entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""
+                        line = entry.talents and ns.Talents.PointsText(entry.talents) or ""
                     end
                     card.line:SetText(line)
                     card:Show()
@@ -684,8 +736,7 @@ function ns.CreateFinderPage(frame, size)
             if entry then
                 if not entry.haveCount then entry.haveCount, entry.haveTotal = HaveCount(entry) end
                 card.name:SetText(entry.name)
-                card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)) .. "  |cff9d9d9d"
-                    .. (entry.class and ns.Plan.ClassName(entry.class) or "") .. (entry.level and (" " .. entry.level) or "") .. "|r")
+                card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)) .. "  |cff9d9d9d" .. Who(entry) .. "|r")
                 local rows = {}
                 for _, row in ipairs(ns.MatchItems(entry.items or {})) do rows[row.slotId] = row end
                 local n = 0
@@ -714,6 +765,7 @@ function ns.CreateFinderPage(frame, size)
                     line = entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""
                 end
                 card.talents:SetText(line)
+                card.description:SetText(entry.description and ("|cffd8c8a0" .. entry.description .. "|r") or "")
                 card:Show()
             else
                 card:Hide()
@@ -896,13 +948,14 @@ function ns.CreateFinderPage(frame, size)
             local by = current.mine and L["yours"] or L["by %s"]:format(ClassColored(ns.ShortName(current.owner), current.class))
             title:SetText(("%s  |cff9d9d9d%s|r"):format(current.name, by))
             local bits = {}
-            if current.class then table.insert(bits, ns.Plan.ClassName(current.class) .. (current.level and (" " .. current.level) or "")) end
+            if current.class then table.insert(bits, Who(current)) end
             if not current.mine and current.seen then table.insert(bits, L["seen %s"]:format(ns.Ago(current.seen))) end
             local line = table.concat(bits, ", ")
             if current.description then line = "|cffd8c8a0" .. current.description .. "|r\n|cff9d9d9d" .. line .. "|r" end
             info:SetText(line)
             if isSets then
                 local rows = Rows()
+                doll:SetLook(current.race, current.sex)
                 doll:SetRows(rows)
                 local text = HaveText(rows)
                 if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then

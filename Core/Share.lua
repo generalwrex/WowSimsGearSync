@@ -6,7 +6,8 @@
 --   Shared sets and builds (setting "share", off by default; the Gear Finder reads everyone's).
 --   They go to who "shareTo" says: "everyone" (guild, group and the hidden channel), "guildparty",
 --   "guild" or "party" (your group, raid or instance group).
---     SH|id|rev|class|level|talents|count|name|version     a set's header
+--     SH|id|rev|class|level|talents|count|name|version|race|sex   a set's header (race = race ID,
+--                                                         sex = UnitSex; both from 0.5.0 on, optional)
 --     SD|id|rev|description                                 its description
 --     SI|id:rev#part|slot:id:enchant:gems,...               its items (several messages)
 --     SP|id|rev|dps|source|duration|fight                   the DPS the sim reported for it
@@ -180,7 +181,7 @@ function Share.SharedSets()
                 table.insert(list, { owner = ownerName, id = id, name = set.name, description = set.description, rev = set.rev,
                     dps = set.dps, token = ownerName .. "	" .. id,
                     class = set.class, level = set.level, talents = set.talents, items = set.items,
-                    count = set.count, seen = owner.seen, version = owner.version })
+                    count = set.count, seen = owner.seen, version = owner.version, race = set.race, sex = set.sex })
             end
         end
     end
@@ -269,7 +270,7 @@ local function SendSet(name)
     local plan = set.plan or {}
     local list = ItemsList(set.items)
     net.Send("SH", set.shareId, set.rev, plan.class or select(2, UnitClass("player")), UnitLevel("player"),
-        plan.talents or "", #list, Clean(name, 48), ns.VERSION)
+        plan.talents or "", #list, Clean(name, 48), ns.VERSION, select(3, UnitRace("player")) or "", UnitSex("player") or "")
     if set.description then net.Send("SD", set.shareId, set.rev, Clean(set.description, 200)) end
     if set.dps then
         net.Send("SP", set.shareId, set.rev, ("%g"):format(set.dps.value), set.dps.source or "typed", set.dps.duration or "", Clean(set.dps.fight or "", 40))
@@ -400,6 +401,10 @@ local function OnSetHeader(sender, f)
     end
     set.name, set.class, set.level, set.count = Clean(name, 48), class, level, count
     set.talents = talents ~= "" and talents:match("^[%d%-]+$") and talents:sub(1, 80) or nil
+    -- Race and sex, so the models show the sharer's character (older copies don't send them).
+    local race, sex = tonumber(f[9]), tonumber(f[10])
+    set.race = race and race >= 1 and race <= 200 and math.floor(race) or nil
+    set.sex = (sex == 2 or sex == 3) and sex or nil
     -- Too many sets from one player: forget the oldest.
     if Count(owner.sets) > MAX_SETS then
         local oldestId, oldestRev

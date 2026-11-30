@@ -54,10 +54,29 @@ end
 function ns.EnchantId(link) return (ns.LinkParts(link)) end
 
 ---Icon of an item ID (question mark while unknown).
+local iconPending, redrawQueued = {}, false
+
 function ns.ItemIcon(id)
     local getIcon = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
-    return (id and getIcon and getIcon(id)) or 134400
+    local icon = id and getIcon and getIcon(id)
+    if (not icon or icon == 134400) and id and not iconPending[id] and C_Item and C_Item.RequestLoadItemDataByID then
+        -- Not loaded yet (items you've never seen): ask once; the window redraws when it arrives.
+        iconPending[id] = true
+        C_Item.RequestLoadItemDataByID(id)
+    end
+    return icon or 134400
 end
+
+ns.On("GET_ITEM_INFO_RECEIVED", function(_, id)
+    if not iconPending[id] then return end
+    iconPending[id] = nil
+    if redrawQueued then return end
+    redrawQueued = true
+    C_Timer.After(0.3, function()
+        redrawQueued = false
+        if ns.RefreshWindow then ns.Safely("item icons", ns.RefreshWindow) end
+    end)
+end)
 
 ---Quality color of an item, nil if not known yet.
 ---@return table|nil { r, g, b }

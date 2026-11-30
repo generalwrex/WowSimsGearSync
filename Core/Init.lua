@@ -18,6 +18,7 @@ local DEFAULTS = {
     checkGear = true,   -- point out missing enchants and empty sockets on what you wear
     theme = "classic",  -- Classic, Dark, Darker classic (dusk) or Modern (MortarStack's Theme)
     equipManager = true, -- keep each set in the game's Equipment Manager (fast swaps, action bars)
+    finderMyClass = true, -- the Gear Finder starts on sets for your own class
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
