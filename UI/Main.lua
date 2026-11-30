@@ -105,7 +105,13 @@ local function CreateSetsPage(page)
     end)
     editButton:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
     local deleteButton = W.Button(page, L["Delete"], 97, function()
-        if selectedSet then StaticPopup_Show("WOWSIMSGEARSYNC_DELETE", selectedSet, nil, selectedSet) end
+        if not selectedSet then return end
+        local name = selectedSet
+        W.Confirm(L["Delete the gear set \"%s\"?"]:format(name), L["Delete"], function()
+            Sets.Delete(name)
+            if selectedSet == name then selectedSet = nil end
+            Refresh()
+        end)
     end)
     deleteButton:SetPoint("LEFT", editButton, "RIGHT", 6, 0)
 
@@ -356,38 +362,6 @@ end
 _G.WowSimsGearSync = {
     Open = function(tab) ns.Toggle(tab or "sets") end,
     version = ns.VERSION,
-}
-
--- Popups ------------------------------------------------------------------------
-
-StaticPopupDialogs = StaticPopupDialogs or {}
-StaticPopupDialogs.WOWSIMSGEARSYNC_DELETE = {
-    text = L["Delete the gear set \"%s\"?"],
-    button1 = YES or "Yes",
-    button2 = NO or "No",
-    OnAccept = function(_, name) Sets.Delete(name) Refresh() end,
-    timeout = 0, whileDead = true, hideOnEscape = true,
-}
-StaticPopupDialogs.WOWSIMSGEARSYNC_RENAME = {
-    text = L["New name for \"%s\":"],
-    button1 = OKAY or "Okay",
-    button2 = CANCEL or "Cancel",
-    hasEditBox = true,
-    OnShow = function(self, name)
-        local box = self.editBox or self.EditBox
-        if box then box:SetText(name or "") box:HighlightText() end
-    end,
-    OnAccept = function(self, name)
-        local box = self.editBox or self.EditBox
-        local new = box and Sets.Rename(name, box:GetText())
-        if new then selectedSet = new end
-        Refresh()
-    end,
-    EditBoxOnEnterPressed = function(self)
-        local parent = self:GetParent()
-        StaticPopup_OnClick(parent, 1)
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true,
 }
 
 -- Character window button --------------------------------------------------------

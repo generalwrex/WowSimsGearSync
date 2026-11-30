@@ -77,6 +77,39 @@ function W.TextArea(parent, width, height)
     return box, edit
 end
 
+---Our own yes/no window. (Blizzard's StaticPopup is never used: touching it from an addon
+---taints the game's own pop-ups, and then the game blocks their actions and blames us.)
+local confirm
+function W.Confirm(text, yesText, onYes)
+    if not confirm then
+        confirm = CreateFrame("Frame", "WowSimsGearSyncConfirmFrame", UIParent, "BackdropTemplate")
+        confirm:SetSize(320, 110)
+        confirm:SetPoint("CENTER", 0, 120)
+        confirm:SetFrameStrata("DIALOG")
+        confirm:SetBackdrop(W.BACKDROP)
+        confirm:SetBackdropColor(0.04, 0.04, 0.06, 0.97)
+        confirm:SetBackdropBorderColor(0.6, 0.6, 0.65, 1)
+        confirm:EnableMouse(true)
+        table.insert(UISpecialFrames, "WowSimsGearSyncConfirmFrame") -- Escape closes it
+        confirm.text = W.Text(confirm, "GameFontHighlight")
+        confirm.text:SetPoint("TOPLEFT", 16, -18)
+        confirm.text:SetPoint("TOPRIGHT", -16, -18)
+        confirm.text:SetJustifyH("CENTER")
+        confirm.yes = W.Button(confirm, "", 110, function()
+            confirm:Hide()
+            if confirm.onYes then confirm.onYes() end
+        end)
+        confirm.yes:SetPoint("BOTTOMRIGHT", confirm, "BOTTOM", -4, 16)
+        confirm.no = W.Button(confirm, CANCEL or "Cancel", 110, function() confirm:Hide() end)
+        confirm.no:SetPoint("BOTTOMLEFT", confirm, "BOTTOM", 4, 16)
+    end
+    confirm.text:SetText(text)
+    confirm.yes:SetText(yesText or YES or "Yes")
+    confirm.onYes = onYes
+    confirm:Show()
+    return confirm
+end
+
 ---A list of clickable text rows with a scrollbar. list:SetItems(names, selected) fills it,
 ---onClick(name) runs when a row is clicked; tooltipOf(name), if given, returns text shown on hover.
 function W.List(parent, width, height, onClick, tooltipOf)
