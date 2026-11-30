@@ -1,4 +1,5 @@
--- The WoWSims Gear Sync window: Gear Sets, Import, Gear Finder, Inspect, Settings.
+-- The WoWSims Gear Sync window: Gear Finder (sharing, the heart of it), Gear Sets, Import, Inspect,
+-- Settings.
 -- Also the slash commands and the button on the character window.
 
 local ADDON, ns = ...
@@ -17,7 +18,7 @@ local SIZE = { width = PAGE_W, height = PAGE_H, leftWidth = LEFT_W, rightX = RIG
 
 local frame
 local tabs, pages = {}, {}
-local current = "sets"
+local current = "finder" -- sharing is the heart of Gear Sync: the window opens on the Gear Finder
 local selectedSet
 local imported -- last read paste: { items, name, plan }
 
@@ -534,9 +535,9 @@ local function CreateWindow()
     pane:SetPoint("BOTTOMRIGHT", -14, 30)
 
     local tabList = {
+        { "finder", L["Gear Finder"], function(page) ns.CreateFinderPage(page, SIZE) end },
         { "sets", L["Gear Sets"], CreateSetsPage },
         { "import", L["Import"], CreateImportPage },
-        { "finder", L["Gear Finder"], function(page) ns.CreateFinderPage(page, SIZE) end },
         { "inspect", L["Inspect"], function(page) ns.CreateInspectPage(page, SIZE) end },
         { "settings", L["Settings"], CreateSettingsPage },
     }

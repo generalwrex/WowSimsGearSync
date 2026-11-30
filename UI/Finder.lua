@@ -42,6 +42,45 @@ local function ClassColored(name, class)
     return name
 end
 
+---How many of a set's pieces you have (worn, bags, bank), and how many it has.
+local function HaveCount(entry)
+    if not entry.items then return 0, 0 end
+    local worn, bags, bank, missing = ns.CountRows(ns.MatchItems(entry.items))
+    return worn + bags + bank, worn + bags + bank + missing
+end
+
+-- Sorting: newest, most I have (share of the set's pieces), DPS or name; "Reverse" flips it.
+local SORT_DEFAULT_DESC = { newest = true, have = true, dps = true, name = false }
+local function SortList(list)
+    local sort = ns.db.finderSort or "newest"
+    if SORT_DEFAULT_DESC[sort] == nil then sort = "newest" end
+    local desc = SORT_DEFAULT_DESC[sort]
+    if ns.db.finderSortReverse then desc = not desc end
+    local function Value(entry)
+        if sort == "newest" then return entry.rev or entry.seen or 0 end
+        if sort == "dps" then
+            local shown = entry.dps and not ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token)
+            return shown and entry.dps.value or -1
+        end
+        if sort == "have" then
+            local have, total = HaveCount(entry)
+            return have / math.max(1, total)
+        end
+        return entry.name:lower()
+    end
+    for _, entry in ipairs(list) do entry.sortValue = Value(entry) end
+    table.sort(list, function(a, b)
+        if a.sortValue ~= b.sortValue then
+            if desc then return a.sortValue > b.sortValue end
+            return a.sortValue < b.sortValue
+        end
+        if a.name:lower() ~= b.name:lower() then return a.name:lower() < b.name:lower() end
+        return (a.owner or "") < (b.owner or "")
+    end)
+    for _, entry in ipairs(list) do entry.sortValue = nil end
+    return list
+end
+
 local function Entries()
     local myClass = select(2, UnitClass("player"))
     local list = {}
@@ -71,10 +110,12 @@ local function Entries()
     end
     for _, entry in ipairs(source) do
         local classOk = not ns.db.finderMyClass or entry.class == myClass
-        local text = table.concat({ entry.name, entry.owner, entry.description or "", entry.class and ns.Plan.ClassName(entry.class) or "" }, " ")
-        if classOk and Fuzzy(text, query) then table.insert(list, entry) end
+        local dpsOk = not ns.db.finderDpsOnly or (entry.dps ~= nil and not ns.Dps.LooksWrong(entry.dps, entry.items, entry.talents, entry.token))
+        local fight = entry.dps and entry.dps.fight or ""
+        local text = table.concat({ entry.name, entry.owner, entry.description or "", entry.class and ns.Plan.ClassName(entry.class) or "", fight }, " ")
+        if classOk and dpsOk and Fuzzy(text, query) then table.insert(list, entry) end
     end
-    return list
+    return SortList(list)
 end
 
 local function KeyOf(entry) return (entry.owner or "") .. "\t" .. (entry.id or entry.name) end
@@ -165,8 +206,13 @@ function ns.CreateFinderPage(frame, size)
         page.Refresh()
     end)
     myClass:SetPoint("TOPLEFT", 0, -50)
+    local dpsOnly = W.Check(page, L["Only sets with a DPS"], function() return ns.db.finderDpsOnly end, function(value)
+        ns.db.finderDpsOnly = value
+        page.Refresh()
+    end)
+    dpsOnly:SetPoint("TOPLEFT", 0, -74)
 
-    local list = W.List(page, leftW, height - 78 - 50, function(label)
+    local list = W.List(page, leftW, height - 102 - 50, function(label)
         local entry = labels[label]
         if mode == "mine" and entry then
             -- Clicking one of yours switches it between shared and kept to yourself.
@@ -180,7 +226,7 @@ function ns.CreateFinderPage(frame, size)
         local entry = labels[label]
         return entry and entry.description
     end)
-    list:SetPoint("TOPLEFT", 0, -78)
+    list:SetPoint("TOPLEFT", 0, -102)
     local empty = W.Text(list, "GameFontDisable")
     empty:SetPoint("TOPLEFT", 10, -10)
     empty:SetWidth(leftW - 20)
@@ -365,16 +411,31 @@ function ns.CreateFinderPage(frame, size)
     local browsePage = 1
     local sortLabel = W.Text(browse, "GameFontNormal", L["Sort"])
     sortLabel:SetPoint("TOPLEFT", 0, -4)
-    local SORTS = { { "newest", L["Newest"] }, { "have", L["Most I have"] }, { "name", L["Name"] } }
+    local SORTS = { { "newest", L["Newest"] }, { "have", L["Most I have"] }, { "dps", L["DPS"] }, { "name", L["Name"] } }
     local sortButtons = {}
     for i, sort in ipairs(SORTS) do
-        local button = W.Button(browse, sort[2], 100, function()
-            ns.db.finderSort = sort[1]
+        local button = W.Button(browse, sort[2], 86, function()
+            if (ns.db.finderSort or "newest") == sort[1] then
+                -- The picked one again: the other way round.
+                ns.db.finderSortReverse = not ns.db.finderSortReverse
+            else
+                ns.db.finderSort, ns.db.finderSortReverse = sort[1], false
+            end
             browsePage = 1
             page.Refresh()
         end)
-        button:SetPoint("TOPLEFT", 40 + (i - 1) * 104, 0)
+        button:SetPoint("TOPLEFT", 36 + (i - 1) * 90, 0)
         button.sort = sort[1]
+        button.arrow = button:CreateTexture(nil, "OVERLAY")
+        button.arrow:SetSize(12, 12)
+        button.arrow:SetPoint("RIGHT", -4, 0)
+        button:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(sort[2])
+            GameTooltip:AddLine(L["Click again to sort the other way."], 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function() GameTooltip:Hide() end)
         sortButtons[i] = button
     end
     local cards = {}
@@ -450,23 +511,18 @@ function ns.CreateFinderPage(frame, size)
     end
 
     local function FillBrowser(entries)
+        -- Entries come filtered and sorted (Entries); the picked sort shows an arrow for its direction.
         local sort = ns.db.finderSort or "newest"
-        for _, button in ipairs(sortButtons) do button:SetEnabled(button.sort ~= sort) end
-        local list = {}
-        for _, entry in ipairs(entries) do table.insert(list, entry) end
-        if sort == "have" then
-            for _, entry in ipairs(list) do entry.haveCount, entry.haveTotal = Have(entry) end
-            table.sort(list, function(a, b)
-                local ra, rb = a.haveCount / math.max(1, a.haveTotal), b.haveCount / math.max(1, b.haveTotal)
-                if ra ~= rb then return ra > rb end
-                return a.name:lower() < b.name:lower()
-            end)
-        elseif sort == "newest" then
-            table.sort(list, function(a, b)
-                if (a.rev or 0) ~= (b.rev or 0) then return (a.rev or 0) > (b.rev or 0) end
-                return a.name:lower() < b.name:lower()
-            end)
+        for _, button in ipairs(sortButtons) do
+            local picked = button.sort == sort
+            button:LockHighlight()
+            if not picked then button:UnlockHighlight() end
+            local desc = SORT_DEFAULT_DESC[button.sort]
+            if ns.db.finderSortReverse then desc = not desc end
+            button.arrow:SetTexture(desc and "Interface\\Buttons\\Arrow-Down-Up" or "Interface\\Buttons\\Arrow-Up-Up")
+            button.arrow:SetShown(picked)
         end
+        local list = entries
         local pages = math.max(1, math.ceil(#list / PER_PAGE))
         browsePage = math.min(math.max(1, browsePage), pages)
         for i = 1, PER_PAGE do
@@ -474,7 +530,7 @@ function ns.CreateFinderPage(frame, size)
             local card = cards[i] or CreateCard(i)
             card.entry = entry
             if entry then
-                if not entry.haveCount then entry.haveCount, entry.haveTotal = Have(entry) end
+                if not entry.haveCount then entry.haveCount, entry.haveTotal = HaveCount(entry) end
                 card.name:SetText(entry.name)
                 card.by:SetText(L["by %s"]:format(ClassColored(ns.ShortName(entry.owner), entry.class)) .. "  |cff9d9d9d"
                     .. (entry.class and ns.Plan.ClassName(entry.class) or "") .. (entry.level and (" " .. entry.level) or "") .. "|r")

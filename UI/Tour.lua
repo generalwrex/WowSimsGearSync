@@ -7,12 +7,12 @@ local L = ns.L
 local W = ns.W
 
 local STEPS = {
+    { tab = "finder", title = L["Gear Finder"],
+      text = L["Gear sets and talent builds other Gear Sync players share. Pick one to see it against your own gear and talents, save it as yours, or learn the build. My sharing has every sharing option: turn it on and pick who sees yours (everyone, guild, party)."] },
     { tab = "sets", title = L["Gear Sets"],
       text = L["Save what you're wearing as a set, then put it back on with Equip. Pick a set to see where each item is: worn, in your bags, in the bank or missing. Plan shows its talents and consumables."] },
     { tab = "import", title = L["Import"],
       text = L["Plan your gear on wowsims.com, use Export, JSON, and paste it here. The sim's saved gear sets and talent builds (text starting with wowsims-saved) work too. Save it as a set to keep it."] },
-    { tab = "finder", title = L["Gear Finder"],
-      text = L["Gear sets and talent builds other Gear Sync players share. Pick one to see it against your own gear and talents, save it as yours, or learn the build. My sharing has every sharing option: turn it on and pick who sees yours (everyone, guild, party)."] },
     { tab = "inspect", title = L["Inspect"],
       text = L["Target a player and inspect them to see their gear and talents. The last twenty stay here."] },
     { tab = "settings", title = L["Settings"],
