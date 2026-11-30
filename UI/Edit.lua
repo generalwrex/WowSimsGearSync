@@ -5,8 +5,8 @@ local _, ns = ...
 local L = ns.L
 local W = ns.W
 
-local WIDTH, HEIGHT = 360, 230
-local frame, heading, nameBox, descEdit, onSave
+local WIDTH, HEIGHT = 380, 250
+local frame, nameBox, descEdit, onSave
 
 local function Save()
     if not onSave then return end
@@ -20,43 +20,26 @@ local function Save()
 end
 
 local function Create()
-    frame = CreateFrame("Frame", "WowSimsGearSyncEditFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(WIDTH, HEIGHT)
+    frame = W.Window("WowSimsGearSyncEditFrame", WIDTH, HEIGHT, "DIALOG")
+    frame:ClearAllPoints()
     frame:SetPoint("CENTER", 0, 60)
-    frame:SetFrameStrata("DIALOG")
-    frame:SetBackdrop(W.BACKDROP)
-    frame:SetBackdropColor(0.04, 0.04, 0.05, 0.97)
-    frame:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-    frame:EnableMouse(true)
-    frame:SetMovable(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    table.insert(UISpecialFrames, "WowSimsGearSyncEditFrame")
 
-    heading = W.Text(frame, "GameFontNormal")
-    heading:SetPoint("TOPLEFT", 14, -12)
-    heading:SetWidth(WIDTH - 50)
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
-
-    local nameLabel = W.Text(frame, "GameFontHighlightSmall", L["Name"])
-    nameLabel:SetPoint("TOPLEFT", 14, -38)
-    nameBox = W.EditBox(frame, WIDTH - 40)
-    nameBox:SetPoint("TOPLEFT", 20, -52)
+    local nameLabel = W.Text(frame, "GameFontNormalSmall", L["Name"])
+    nameLabel:SetPoint("TOPLEFT", 20, -30)
+    nameBox = W.EditBox(frame, WIDTH - 52)
+    nameBox:SetPoint("TOPLEFT", 26, -44)
     nameBox:SetScript("OnTabPressed", function() descEdit:SetFocus() end)
     nameBox:SetScript("OnEnterPressed", Save)
 
-    local descLabel = W.Text(frame, "GameFontHighlightSmall", L["Description (optional)"])
-    descLabel:SetPoint("TOPLEFT", 14, -82)
+    local descLabel = W.Text(frame, "GameFontNormalSmall", L["Description (optional)"])
+    descLabel:SetPoint("TOPLEFT", 20, -74)
     local area
-    area, descEdit = W.TextArea(frame, WIDTH - 28, 86)
-    area:SetPoint("TOPLEFT", 14, -96)
+    area, descEdit = W.TextArea(frame, WIDTH - 40, 92)
+    area:SetPoint("TOPLEFT", 20, -88)
     descEdit:SetMaxLetters(200)
 
     local saveButton = W.Button(frame, L["Save"], 110, Save)
-    saveButton:SetPoint("BOTTOMRIGHT", -14, 12)
+    saveButton:SetPoint("BOTTOMRIGHT", -20, 18)
     local cancelButton = W.Button(frame, L["Cancel"], 110, function() frame:Hide() end)
     cancelButton:SetPoint("RIGHT", saveButton, "LEFT", -6, 0)
 end
@@ -69,7 +52,7 @@ end
 function ns.EditSetWindow(title, name, description, save)
     if not frame then Create() end
     onSave = save
-    heading:SetText(title)
+    frame:SetTitle(title)
     nameBox:SetText(name or "")
     descEdit:SetText(description or "")
     frame:Show()

@@ -5,7 +5,7 @@ local _, ns = ...
 local L = ns.L
 local W = ns.W
 
-local WIDTH, HEIGHT = 420, 360
+local WIDTH, HEIGHT = 440, 400
 local ROW_H = 18
 local frame, child, rows, copyArea, copyEdit, listBox, title
 local current -- { rows, name }
@@ -52,49 +52,34 @@ local function Plain(text)
 end
 
 local function Create()
-    frame = CreateFrame("Frame", "WowSimsGearSyncNeedFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(WIDTH, HEIGHT)
+    -- Same look as the main window: title plate, status bar with the hint, Close button.
+    frame = W.Window("WowSimsGearSyncNeedFrame", WIDTH, HEIGHT, "DIALOG", true)
+    frame:ClearAllPoints()
     frame:SetPoint("CENTER", 0, 40)
-    frame:SetFrameStrata("DIALOG")
-    frame:SetBackdrop(W.BACKDROP)
-    frame:SetBackdropColor(0.04, 0.04, 0.05, 0.97)
-    frame:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-    frame:EnableMouse(true)
-    frame:SetMovable(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    table.insert(UISpecialFrames, "WowSimsGearSyncNeedFrame")
-
-    title = W.Text(frame, "GameFontNormal")
-    title:SetPoint("TOPLEFT", 14, -12)
-    title:SetWidth(WIDTH - 50)
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
+    title = { SetText = function(_, text) frame:SetTitle(text) end }
 
     listBox = W.Box(frame)
-    listBox:SetPoint("TOPLEFT", 12, -34)
-    listBox:SetPoint("BOTTOMRIGHT", -12, 64)
+    listBox:SetPoint("TOPLEFT", 18, -30)
+    listBox:SetPoint("BOTTOMRIGHT", -18, 104)
     local scroll = CreateFrame("ScrollFrame", nil, listBox, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 6, -6)
     scroll:SetPoint("BOTTOMRIGHT", -26, 6)
     child = CreateFrame("Frame", nil, scroll)
-    child:SetSize(WIDTH - 24 - 32, 10)
+    child:SetSize(WIDTH - 36 - 32, 10)
     scroll:SetScrollChild(child)
     rows = {}
 
-    copyArea, copyEdit = W.TextArea(frame, WIDTH - 24, HEIGHT - 34 - 64)
-    copyArea:SetPoint("TOPLEFT", 12, -34)
+    copyArea, copyEdit = W.TextArea(frame, WIDTH - 36, HEIGHT - 30 - 104)
+    copyArea:SetPoint("TOPLEFT", 18, -30)
     copyArea:Hide()
 
     local hint = W.Text(frame, "GameFontDisableSmall",
         L["Shift-click a line to link the item. This only compares with the plan; wowsims.com decides what's best."])
-    hint:SetPoint("BOTTOMLEFT", 14, 40)
-    hint:SetWidth(WIDTH - 28)
+    hint:SetPoint("BOTTOMLEFT", 20, 72)
+    hint:SetWidth(WIDTH - 40)
 
     local copy = W.Button(frame, L["Copy as text"], 130)
-    copy:SetPoint("BOTTOMLEFT", 12, 12)
+    copy:SetPoint("BOTTOMLEFT", 18, 44)
     copy:SetScript("OnClick", function()
         if copyArea:IsShown() then
             copyArea:Hide()
@@ -120,7 +105,7 @@ local function Fill()
         local row = rows[i]
         if not row then
             row = CreateFrame("Button", nil, child)
-            row:SetSize(WIDTH - 24 - 32, ROW_H)
+            row:SetSize(WIDTH - 36 - 32, ROW_H)
             row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
             row.text = W.Text(row, "GameFontHighlightSmall")
             row.text:SetPoint("LEFT", 4, 0)

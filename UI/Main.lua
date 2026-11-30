@@ -6,8 +6,11 @@ local L = ns.L
 local W = ns.W
 local Sets = ns.Sets
 
-local WIDTH, HEIGHT = 640, 550
-local PAGE_H = HEIGHT - 64 - 12
+-- Pages are 616 x 474; around them the tab area (10 / 7 padding) and the window's dialog
+-- border, title strip (27 + tabs 27) and the status bar (43).
+local PAGE_W, PAGE_H = 616, 474
+local PAGE_X, PAGE_Y = 28, 61
+local WIDTH, HEIGHT = PAGE_W + 2 * PAGE_X, PAGE_Y + PAGE_H + 50
 local LEFT_W = 200
 local RIGHT_X = 224
 
@@ -275,11 +278,11 @@ local function CreateSettingsPage(page)
 
     local exporterLine = W.Text(page, "GameFontHighlightSmall")
     exporterLine:SetPoint("TOPLEFT", 0, y - 12)
-    exporterLine:SetWidth(WIDTH - 40)
+    exporterLine:SetWidth(PAGE_W - 10)
     local about = W.Text(page, "GameFontDisableSmall",
         L["WoWSims Gear Sync %s. Saves and equips gear sets, and brings gear planned on wowsims.com into the game. Finding upgrades stays on the site."]:format(ns.VERSION))
     about:SetPoint("TOPLEFT", 0, y - 40)
-    about:SetWidth(WIDTH - 40)
+    about:SetWidth(PAGE_W - 10)
 
     function page.Refresh()
         if ns.Exporter() then
@@ -295,50 +298,42 @@ end
 local function SelectTab(key)
     current = key
     for k, tab in pairs(tabs) do
-        if k == key then tab:LockHighlight() else tab:UnlockHighlight() end
+        tab:SetSelected(k == key)
         pages[k]:SetShown(k == key)
     end
     Refresh()
 end
 
 local function CreateWindow()
-    frame = CreateFrame("Frame", "WowSimsGearSyncFrame", UIParent, "BackdropTemplate")
-    frame:SetSize(WIDTH, HEIGHT)
-    frame:SetPoint("CENTER")
-    frame:SetFrameStrata("HIGH")
-    frame:SetBackdrop(W.BACKDROP)
-    frame:SetBackdropColor(0.04, 0.04, 0.05, 0.96)
-    frame:SetBackdropBorderColor(0.45, 0.45, 0.5, 1)
-    frame:EnableMouse(true)
-    frame:SetMovable(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
-    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    frame:Hide()
-    table.insert(UISpecialFrames, "WowSimsGearSyncFrame") -- Escape closes it
+    -- Same look as the WowSims exporter's window: title plate, tabs over a gray pane, status bar.
+    frame = W.Window("WowSimsGearSyncFrame", WIDTH, HEIGHT, "HIGH", true)
+    frame:SetTitle(L["WoWSims Gear Sync"] .. " " .. ns.VERSION)
+    frame:SetStatus(L["Plan on wowsims.com, keep your gear sets here."])
 
-    local title = W.Text(frame, "GameFontNormalLarge", L["WoWSims Gear Sync"])
-    title:SetPoint("TOPLEFT", 14, -10)
-    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
+    local pane = W.Box(frame)
+    pane:SetPoint("TOPLEFT", 18, -54)
+    pane:SetPoint("BOTTOMRIGHT", -18, 43)
 
     local tabList = {
         { "sets", L["Gear Sets"], CreateSetsPage },
         { "import", L["From wowsims.com"], CreateImportPage },
         { "settings", L["Settings"], CreateSettingsPage },
     }
-    local x = 12
+    local previous
     for _, info in ipairs(tabList) do
         local key = info[1]
-        local tab = W.Button(frame, info[2], 130, function() SelectTab(key) end)
-        tab:SetPoint("TOPLEFT", x, -32)
-        x = x + 134
+        local tab = W.Tab(frame, info[2], function() SelectTab(key) end)
+        if previous then
+            tab:SetPoint("LEFT", previous, "RIGHT", -10, 0)
+        else
+            tab:SetPoint("BOTTOMLEFT", pane, "TOPLEFT", 0, -3)
+        end
+        previous = tab
         tabs[key] = tab
 
         local page = CreateFrame("Frame", nil, frame)
-        page:SetPoint("TOPLEFT", 12, -64)
-        page:SetPoint("BOTTOMRIGHT", -12, 12)
+        page:SetPoint("TOPLEFT", PAGE_X, -PAGE_Y)
+        page:SetSize(PAGE_W, PAGE_H)
         info[3](page)
         page:Hide()
         pages[key] = page
@@ -371,19 +366,23 @@ function ns.UpdateCharButton()
     if not CharacterFrame then return end
     if not charButton then
         if not ns.db.charButton then return end
-        charButton = CreateFrame("Button", nil, CharacterFrame)
-        charButton:SetSize(22, 22)
-        local closeButton = CharacterFrame.CloseButton or _G.CharacterFrameCloseButton
-        if closeButton then
-            charButton:SetPoint("RIGHT", closeButton, "LEFT", -2, 0)
-        else
-            charButton:SetPoint("TOPRIGHT", -28, -2)
-        end
+        -- A text button under the character window like the exporter's "WowSims" one, next to it
+        -- when the exporter is loaded (placed each time the window opens, so load order doesn't matter).
+        charButton = CreateFrame("Button", nil, CharacterFrame, "UIPanelButtonTemplate")
+        charButton:SetText(L["Gear Sync"])
+        charButton:SetSize((charButton:GetTextWidth() or 50) + 15, (charButton:GetTextHeight() or 12) + 10)
         charButton:SetFrameLevel(CharacterFrame:GetFrameLevel() + 10)
-        local icon = charButton:CreateTexture(nil, "ARTWORK")
-        icon:SetAllPoints()
-        icon:SetTexture("Interface\\Icons\\INV_Chest_Plate16")
-        charButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+        local function Place()
+            charButton:ClearAllPoints()
+            local exporterButton = _G.WSECharacterFrameButton
+            if exporterButton and exporterButton:IsShown() then
+                charButton:SetPoint("TOPRIGHT", exporterButton, "TOPLEFT", -2, 0)
+            else
+                charButton:SetPoint("TOPRIGHT", CharacterFrame, "BOTTOMRIGHT", 0, 0)
+            end
+        end
+        Place()
+        charButton:SetScript("OnShow", Place)
         charButton:SetScript("OnClick", function() ns.Toggle() end)
         charButton:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
