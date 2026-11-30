@@ -228,7 +228,7 @@ function ns.CreateFinderPage(frame, size)
     local mineFrame = CreateFrame("Frame", nil, page)
     mineFrame:SetPoint("TOPLEFT", rightX, 0)
     mineFrame:SetSize(size.width - rightX, height)
-    local mineTitle = W.Text(mineFrame, "GameFontNormalLarge", L["Sharing"])
+    local mineTitle = W.Header(mineFrame, L["My sharing"], size.width - rightX)
     mineTitle:SetPoint("TOPLEFT", 0, 0)
     local mineY = -26
     local function MineCheck(text, note, key, after)

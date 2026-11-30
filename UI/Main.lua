@@ -6,11 +6,11 @@ local L = ns.L
 local W = ns.W
 local Sets = ns.Sets
 
--- Pages are 616 x 474; around them the tab area (10 / 7 padding) and the window's dialog
--- border, title strip (27 + tabs 27) and the status bar (43).
+-- Pages are 616 x 474; around them the tab area (10 / 7 padding), the window's title bar and the
+-- portrait (64 + tabs) and the status line at the bottom (34).
 local PAGE_W, PAGE_H = 616, 474
-local PAGE_X, PAGE_Y = 28, 61
-local WIDTH, HEIGHT = PAGE_W + 2 * PAGE_X, PAGE_Y + PAGE_H + 50
+local PAGE_X, PAGE_Y = 24, 86
+local WIDTH, HEIGHT = PAGE_W + 2 * PAGE_X, PAGE_Y + PAGE_H + 36
 local LEFT_W = 200
 local RIGHT_X = 224
 local SIZE = { width = PAGE_W, height = PAGE_H, leftWidth = LEFT_W, rightX = RIGHT_X }
@@ -101,8 +101,8 @@ local function CreateSetsPage(page)
     end)
     saveButton:SetPoint("TOPLEFT", 0, 0)
 
-    local listLabel = W.Text(page, "GameFontNormal", L["Your gear sets"])
-    listLabel:SetPoint("TOPLEFT", 0, -34)
+    local listLabel = W.Header(page, L["Your gear sets"], LEFT_W)
+    listLabel:SetPoint("TOPLEFT", 0, -30)
     local list = W.List(page, LEFT_W, PAGE_H - 52 - 56, function(name)
         selectedSet = (selectedSet ~= name) and name or nil
         Refresh()
@@ -361,8 +361,8 @@ local function CreateSettingsPage(page)
     local COL_W = 300
     local y = 0
     local function Header(text, x, atY)
-        local header = W.Text(page, "GameFontNormal", text)
-        header:SetPoint("TOPLEFT", x, atY)
+        local header = W.Header(page, text, x == 0 and COL_W or (PAGE_W - x))
+        header:SetPoint("TOPLEFT", x, atY + 2)
         return header
     end
     local function Check(text, get, set)
@@ -506,14 +506,14 @@ local function SelectTab(key)
 end
 
 local function CreateWindow()
-    -- Same look as the WowSims exporter's window: title plate, tabs over a gray pane, status bar.
-    frame = W.Window("WowSimsGearSyncFrame", WIDTH, HEIGHT, "HIGH", true)
+    -- The game's own window with the round portrait, folder tabs over a gray pane, a status line.
+    frame = W.Window("WowSimsGearSyncFrame", WIDTH, HEIGHT, "HIGH", true, "Interface\\Icons\\INV_Chest_Plate16")
     frame:SetTitle(L["WoWSims Gear Sync"] .. " " .. ns.VERSION)
     frame:SetStatus(L["Plan on wowsims.com, keep your gear sets here."])
 
     local pane = W.Box(frame)
-    pane:SetPoint("TOPLEFT", 18, -54)
-    pane:SetPoint("BOTTOMRIGHT", -18, 43)
+    pane:SetPoint("TOPLEFT", 14, -76)
+    pane:SetPoint("BOTTOMRIGHT", -14, 30)
 
     local tabList = {
         { "sets", L["Gear Sets"], CreateSetsPage },
@@ -529,7 +529,7 @@ local function CreateWindow()
         if previous then
             tab:SetPoint("LEFT", previous, "RIGHT", -10, 0)
         else
-            tab:SetPoint("BOTTOMLEFT", pane, "TOPLEFT", 0, -3)
+            tab:SetPoint("BOTTOMLEFT", pane, "TOPLEFT", 52, -3)
         end
         previous = tab
         tabs[key] = tab

@@ -5,9 +5,9 @@ local _, ns = ...
 local W = {}
 ns.W = W
 
--- Classic look: the game's dialog box with the gold title plate, gray panes, a status bar and a
--- Close button at the bottom, folder tabs. MortarStack's Theme switches all of it to Dark, Darker
--- classic or Modern (flat panels, square buttons) at any time: Settings > Theme.
+-- Classic look: the game's own window frames (title bar and close X, the round portrait on the main
+-- window), bronze section bars, gray panes, folder tabs. MortarStack's Theme switches all of it to
+-- Dark, Darker classic or Modern (flat panels, square buttons) at any time: Settings > Theme.
 
 local Theme = MortarStack and MortarStack:Has("Theme") and MortarStack:Get("Theme")
 ns.Theme = Theme and Theme.New({
@@ -32,7 +32,6 @@ W.DIALOG_BACKDROP = {
     tile = true, tileSize = 32, edgeSize = 32,
     insets = { left = 8, right = 8, top = 8, bottom = 8 },
 }
-local HEADER = 131080 -- Interface\DialogFrame\UI-DialogBox-Header
 
 ---A gray box with a thin border.
 function W.Box(parent)
@@ -44,82 +43,99 @@ function W.Box(parent)
     return box
 end
 
----A movable dialog window with the gold title plate. Escape closes it. With withBar, it gets a
----status bar and a Close button along the bottom (window:SetStatus(text)).
-function W.Window(name, width, height, strata, withBar)
-    local window = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+---A window in the game's own style (the same frames as the character window and Scrollkeeper):
+---a title bar with a close X, and with portrait the round icon in the corner. Escape closes it.
+---With withBar, a status line runs along the bottom (window:SetStatus(text)). The theme
+---(Settings > Theme) restyles it. Falls back to a plain dialog box if the client lacks the frames.
+function W.Window(name, width, height, strata, withBar, portrait)
+    local template = portrait and "PortraitFrameTemplate" or "BasicFrameTemplateWithInset"
+    local ok, window = pcall(CreateFrame, "Frame", name, UIParent, template)
+    local native = ok and window ~= nil
+    if not native then
+        window = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
+        window:SetBackdrop(W.DIALOG_BACKDROP)
+        window:SetBackdropColor(0, 0, 0, 1)
+    end
     window:SetSize(width, height)
     window:SetPoint("CENTER")
     window:SetFrameStrata(strata or "HIGH")
-    window:SetBackdrop(W.DIALOG_BACKDROP)
-    window:SetBackdropColor(0, 0, 0, 1)
     window:EnableMouse(true)
     window:SetMovable(true)
     window:SetClampedToScreen(true)
     window:Hide()
     table.insert(UISpecialFrames, name) -- Escape closes it
 
-    -- Title plate: three pieces of the dialog header, the middle one as wide as the title.
-    local mid = window:CreateTexture(nil, "OVERLAY")
-    mid:SetTexture(HEADER)
-    mid:SetTexCoord(0.31, 0.67, 0, 0.63)
-    mid:SetPoint("TOP", 0, 12)
-    mid:SetSize(100, 40)
-    local left = window:CreateTexture(nil, "OVERLAY")
-    left:SetTexture(HEADER)
-    left:SetTexCoord(0.21, 0.31, 0, 0.63)
-    left:SetPoint("RIGHT", mid, "LEFT")
-    left:SetSize(30, 40)
-    local right = window:CreateTexture(nil, "OVERLAY")
-    right:SetTexture(HEADER)
-    right:SetTexCoord(0.67, 0.77, 0, 0.63)
-    right:SetPoint("LEFT", mid, "RIGHT")
-    right:SetSize(30, 40)
-    local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    title:SetPoint("TOP", mid, "TOP", 0, -14)
-    function window:SetTitle(text)
-        title:SetText(text)
-        mid:SetWidth((title:GetStringWidth() or 0) + 10)
+    -- The title: the frame's own title text, or our own on the fallback.
+    local container = rawget(window, "TitleContainer")
+    local titleText = (type(container) == "table" and rawget(container, "TitleText")) or rawget(window, "TitleText")
+    if not titleText then
+        titleText = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        titleText:SetPoint("TOP", 0, -8)
     end
-    if ns.Theme then
-        ns.Theme.Dialog(window, {
-            backdrop = W.DIALOG_BACKDROP, textures = { left, mid, right }, title = title,
-            plateTitle = function(t) t:SetPoint("TOP", mid, "TOP", 0, -14) end,
-            flatTitle = function(t) t:SetPoint("TOP", window, "TOP", 0, -8) end,
-        })
+    function window:SetTitle(text) titleText:SetText(text or "") end
+
+    if portrait then
+        -- The round icon: the frame's portrait texture, however this client names it.
+        local holder = rawget(window, "PortraitContainer")
+        local texture = (type(holder) == "table" and rawget(holder, "portrait")) or rawget(window, "portrait")
+        if texture and texture.SetTexture then
+            texture:SetTexture(portrait)
+        elseif window.SetPortraitToAsset then
+            pcall(window.SetPortraitToAsset, window, portrait)
+        end
     end
 
-    -- Drag by the top strip.
+    -- Drag by the title bar.
     local grip = CreateFrame("Frame", nil, window)
-    grip:SetPoint("TOPLEFT", 8, -2)
-    grip:SetPoint("TOPRIGHT", -8, -2)
-    grip:SetHeight(22)
+    grip:SetPoint("TOPLEFT", portrait and 58 or 8, -2)
+    grip:SetPoint("TOPRIGHT", -28, -2)
+    grip:SetHeight(20)
     grip:EnableMouse(true)
     grip:SetScript("OnMouseDown", function() window:StartMoving() end)
     grip:SetScript("OnMouseUp", function() window:StopMovingOrSizing() end)
 
     if withBar then
-        local close = W.Button(window, CLOSE or "Close", 100, function() window:Hide() end)
-        close:SetHeight(20)
-        close:SetPoint("BOTTOMRIGHT", -27, 17)
-        local bar = CreateFrame("Frame", nil, window, "BackdropTemplate")
-        bar:SetPoint("BOTTOMLEFT", 15, 15)
-        bar:SetPoint("BOTTOMRIGHT", -132, 15)
-        bar:SetHeight(24)
-        bar:SetBackdrop(W.BACKDROP)
-        bar:SetBackdropColor(0.1, 0.1, 0.1)
-        bar:SetBackdropBorderColor(0.4, 0.4, 0.4)
-        if ns.Theme then ns.Theme.Pane(bar, { backdrop = W.BACKDROP, solid = true }) end
-        local status = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        status:SetPoint("TOPLEFT", 7, -2)
-        status:SetPoint("BOTTOMRIGHT", -7, 2)
+        local status = window:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        status:SetPoint("BOTTOMLEFT", 16, 10)
+        status:SetPoint("BOTTOMRIGHT", -16, 10)
         status:SetJustifyH("LEFT")
+        status:SetWordWrap(false)
         function window:SetStatus(text) status:SetText(text or "") end
+    end
+    if ns.Theme then
+        if native then
+            ns.Theme.Window(window)
+        else
+            ns.Theme.Dialog(window, { backdrop = W.DIALOG_BACKDROP, title = titleText })
+        end
     end
     return window
 end
 
----A folder tab like the exporter's (Main / Saved Data). tab:SetSelected(on) switches its look.
+---A section bar like the character sheet's (bronze in Classic, the theme's color otherwise).
+function W.Header(parent, text, width)
+    local ok, header = pcall(CreateFrame, "Frame", nil, parent, "CharacterStatFrameCategoryTemplate")
+    if ok and header and rawget(header, "Title") then
+        header:SetSize(width or 200, 20)
+        header.Title:SetText(text)
+        if ns.Theme then ns.Theme.SkinHeader(header) end
+        function header:SetText(value) header.Title:SetText(value) end
+        return header
+    end
+    -- Fallback: a plain bar.
+    header = CreateFrame("Frame", nil, parent)
+    header:SetSize(width or 200, 20)
+    local bg = header:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    if ns.Theme then ns.Theme.HeaderBg(bg) else bg:SetColorTexture(0.35, 0.22, 0.08, 0.85) end
+    local label = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    label:SetPoint("LEFT", 8, 0)
+    label:SetText(text)
+    function header:SetText(value) label:SetText(value) end
+    return header
+end
+
+---A folder tab (the options window's). tab:SetSelected(on) switches its look.
 function W.Tab(parent, text, onClick)
     local tab = CreateFrame("Button", nil, parent)
     tab:SetHeight(24)
