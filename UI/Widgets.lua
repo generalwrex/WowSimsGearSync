@@ -287,3 +287,22 @@ function W.List(parent, width, height, onClick, tooltipOf)
     end
     return box
 end
+
+---A window with text selected and ready to copy (Ctrl+C).
+local textWindow
+function W.ShowText(title, text, hint)
+    if not textWindow then
+        textWindow = W.Window("WowSimsGearSyncTextFrame", 460, 300, "DIALOG", true)
+        textWindow:ClearAllPoints()
+        textWindow:SetPoint("CENTER", 0, 40)
+        textWindow.area, textWindow.edit = W.TextArea(textWindow, 460 - 36, 300 - 30 - 50)
+        textWindow.area:SetPoint("TOPLEFT", 18, -30)
+    end
+    textWindow:SetTitle(title)
+    textWindow:SetStatus(hint or ns.L["Press Ctrl+C to copy."])
+    textWindow.edit:SetText(text or "")
+    textWindow:Show()
+    textWindow.edit:SetFocus()
+    textWindow.edit:HighlightText()
+    return textWindow
+end

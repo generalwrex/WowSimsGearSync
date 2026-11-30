@@ -15,6 +15,7 @@ local DEFAULTS = {
     charButton = true,  -- button on the character window
     chat = true,        -- chat messages after saving and equipping
     bankMemory = true,  -- remember the bank, so "in your bank" shows when it's closed
+    checkGear = true,   -- point out missing enchants and empty sockets on what you wear
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.

@@ -1,5 +1,6 @@
 -- The "Still need" window: what's left to match a plan (items you don't have, enchants and gems the
--- plan has that yours don't). Shift-click a line to link the item; Copy shows it as plain text.
+-- plan has that yours don't, the plan's consumables not in your bags). Shift-click a line to link
+-- the item; Copy shows it as plain text.
 
 local _, ns = ...
 local L = ns.L
@@ -29,20 +30,28 @@ end
 local function Lines(entries)
     local lines = {}
     for _, entry in ipairs(entries) do
-        local slot = "|cffffd100" .. ns.SlotName(entry.slotId) .. ":|r "
-        local itemLink = (entry.link and entry.link:find("|H")) and entry.link or ItemLink(entry.id)
-        local text
-        if entry.kind == "item" then
-            text = slot .. itemLink .. "  |cffff8040" .. L["get it"] .. "|r"
-        elseif entry.kind == "enchant" then
-            text = slot .. itemLink .. "  |cffffd100" ..
-                (entry.had and L["has a different enchant than the plan"] or L["needs the plan's enchant"]) .. "|r"
+        if entry.kind == "consumable" then
+            local itemLink = ItemLink(entry.id)
+            local where = entry.bank > 0 and ("|cff66b3ff" .. L["%d in your bank"]:format(entry.bank) .. "|r")
+                or ("|cffff8040" .. L["get it"] .. "|r")
+            table.insert(lines, { text = "|cffffd100" .. ns.Plan.KindName(entry.consumableKind) .. ":|r " .. itemLink .. "  " .. where,
+                link = itemLink })
         else
-            local gems = {}
-            for _, gem in ipairs(entry.gems) do table.insert(gems, ItemLink(gem)) end
-            text = slot .. itemLink .. "  |cffffd100" .. L["needs gems:"] .. "|r " .. table.concat(gems, " ")
+            local slot = "|cffffd100" .. ns.SlotName(entry.slotId) .. ":|r "
+            local itemLink = (entry.link and entry.link:find("|H")) and entry.link or ItemLink(entry.id)
+            local text
+            if entry.kind == "item" then
+                text = slot .. itemLink .. "  |cffff8040" .. L["get it"] .. "|r"
+            elseif entry.kind == "enchant" then
+                text = slot .. itemLink .. "  |cffffd100" ..
+                    (entry.had and L["has a different enchant than the plan"] or L["needs the plan's enchant"]) .. "|r"
+            else
+                local gems = {}
+                for _, gem in ipairs(entry.gems) do table.insert(gems, ItemLink(gem)) end
+                text = slot .. itemLink .. "  |cffffd100" .. L["needs gems:"] .. "|r " .. table.concat(gems, " ")
+            end
+            table.insert(lines, { text = text, link = itemLink })
         end
-        table.insert(lines, { text = text, link = itemLink })
     end
     return lines
 end
@@ -94,7 +103,7 @@ local function Create()
 end
 
 local function Fill()
-    local entries = ns.StillNeed(current.rows)
+    local entries = ns.StillNeed(current.rows, current.plan)
     title:SetText(L["Still need for \"%s\" (%d)"]:format(current.name, #entries))
     local lines = Lines(entries)
     if #lines == 0 then
@@ -137,8 +146,9 @@ end
 ---Show what's left to match a plan.
 ---@param rows table[]|nil from ns.MatchItems; nil redraws the last one
 ---@param name string|nil
-function ns.ShowStillNeed(matchRows, name)
-    if matchRows then current = { rows = matchRows, name = name or "" } end
+---@param plan table|nil the plan's extras, for its consumables
+function ns.ShowStillNeed(matchRows, name, plan)
+    if matchRows then current = { rows = matchRows, name = name or "", plan = plan } end
     if not current then return end
     if not frame then Create() end
     copyArea:Hide()

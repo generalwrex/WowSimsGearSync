@@ -1,5 +1,5 @@
--- The WoWSims Gear Sync window: Gear Sets, From wowsims.com, Settings. Also the slash commands and
--- the button on the character window.
+-- The WoWSims Gear Sync window: Gear Sets, From wowsims.com, Inspect, Settings. Also the slash
+-- commands and the button on the character window.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -13,12 +13,13 @@ local PAGE_X, PAGE_Y = 28, 61
 local WIDTH, HEIGHT = PAGE_W + 2 * PAGE_X, PAGE_Y + PAGE_H + 50
 local LEFT_W = 200
 local RIGHT_X = 224
+local SIZE = { width = PAGE_W, height = PAGE_H, leftWidth = LEFT_W, rightX = RIGHT_X }
 
 local frame
 local tabs, pages = {}, {}
 local current = "sets"
 local selectedSet
-local imported -- last read paste or received link: { items, name }
+local imported -- last read paste: { items, name, plan }
 
 local function Refresh()
     if not frame or not frame:IsShown() then return end
@@ -27,8 +28,15 @@ local function Refresh()
 end
 ns.RefreshWindow = Refresh
 
-local function SummaryText(rows)
-    if #rows == 0 then return "" end
+local function ClassWarning(plan)
+    if not ns.Plan.OtherClass(plan) then return nil end
+    return "|cffff4040" .. L["This plan is for a %s; you're a %s."]:format(ns.Plan.ClassName(plan.class),
+        ns.Plan.ClassName(select(2, UnitClass("player")))) .. "|r"
+end
+
+local function SummaryText(rows, plan)
+    local warning = ClassWarning(plan)
+    if #rows == 0 then return warning or "" end
     local worn, bags, bank, missing = ns.CountRows(rows)
     local parts = {
         ("|cff1eff00%d|r %s"):format(worn, L["worn"]),
@@ -45,7 +53,18 @@ local function SummaryText(rows)
             text = text .. "\n|cff9d9d9d" .. L["Bank as of your last visit."] .. "|r"
         end
     end
+    if warning then text = warning .. "\n" .. text end
     return text
+end
+
+local function PlanTooltip(button)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Plan"])
+        GameTooltip:AddLine(L["The plan's class, talents (compared with yours), professions, consumables and the buffs the sim assumed."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
 local function WornRows()
@@ -84,7 +103,7 @@ local function CreateSetsPage(page)
 
     local listLabel = W.Text(page, "GameFontNormal", L["Your gear sets"])
     listLabel:SetPoint("TOPLEFT", 0, -34)
-    local list = W.List(page, LEFT_W, PAGE_H - 52 - 28, function(name)
+    local list = W.List(page, LEFT_W, PAGE_H - 52 - 56, function(name)
         selectedSet = (selectedSet ~= name) and name or nil
         Refresh()
     end, function(name)
@@ -117,6 +136,16 @@ local function CreateSetsPage(page)
         end)
     end)
     deleteButton:SetPoint("LEFT", editButton, "RIGHT", 6, 0)
+    local sendButton = W.Button(page, L["Send sets to wowsims.com"], LEFT_W, function()
+        local text, err = ns.Plan.SetsForSim(Sets.All())
+        if not text then
+            ns.Print(err, true)
+            return
+        end
+        W.ShowText(L["Your gear sets for wowsims.com"], text,
+            L["Ctrl+C, then on wowsims.com paste it into the saved data import."])
+    end)
+    sendButton:SetPoint("TOPLEFT", editButton, "BOTTOMLEFT", 0, -6)
 
     local title = W.Text(page, "GameFontNormal")
     title:SetPoint("TOPLEFT", RIGHT_X, 0)
@@ -133,18 +162,23 @@ local function CreateSetsPage(page)
     summary:SetWidth(ns.DOLL_WIDTH)
 
     local buttonY = -(PAGE_H - 22)
-    local equipButton = W.Button(page, L["Equip"], 110, function()
+    local equipButton = W.Button(page, L["Equip"], 94, function()
         if selectedSet then Sets.Equip(selectedSet) end
     end)
     equipButton:SetPoint("TOPLEFT", RIGHT_X, buttonY)
-    local needButton = W.Button(page, L["Still need"], 110, function()
-        if selectedSet then ns.ShowStillNeed(Sets.Rows(selectedSet), selectedSet) end
+    local needButton = W.Button(page, L["Still need"], 94, function()
+        if selectedSet then ns.ShowStillNeed(Sets.Rows(selectedSet), selectedSet, Sets.All()[selectedSet].plan) end
     end)
     needButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
-    local simButton = W.Button(page, L["Sim it"], 110, function()
+    local planButton = W.Button(page, L["Plan"], 94, function()
+        if selectedSet then ns.ShowPlan(selectedSet, Sets.All()[selectedSet].plan) end
+    end)
+    planButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
+    PlanTooltip(planButton)
+    local simButton = W.Button(page, L["Sim it"], 94, function()
         if selectedSet then ns.SimRows(Sets.Rows(selectedSet), selectedSet) end
     end)
-    simButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
+    simButton:SetPoint("LEFT", planButton, "RIGHT", 6, 0)
     SimTooltip(simButton)
 
     function page.Refresh()
@@ -155,20 +189,23 @@ local function CreateSetsPage(page)
         if selectedSet then
             local set = Sets.All()[selectedSet]
             local rows = Sets.Rows(selectedSet)
-            local from = set.source == "sim" and L["from wowsims.com"] or L["saved from what you wore"]
+            local from = (set.source == "sim" and L["from wowsims.com"]) or (set.source == "inspect" and L["from an inspect"])
+                or L["saved from what you wore"]
             title:SetText(("%s  |cff9d9d9d%s, %s|r"):format(selectedSet, from, date("%Y-%m-%d", set.saved or 0)))
             description:SetText(set.description and ("|cffd8c8a0" .. set.description .. "|r") or
                 ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
             doll:SetRows(rows)
-            summary:SetText(SummaryText(rows))
+            summary:SetText(SummaryText(rows, set.plan))
         else
             title:SetText(L["What you're wearing now"])
             description:SetText(#names > 0 and ("|cff9d9d9d" .. L["Pick a gear set on the left to see it here."] .. "|r") or "")
             doll:SetRows(WornRows())
-            summary:SetText("")
+            local problems = ns.db.checkGear and ns.Plan.WornProblemsText()
+            summary:SetText(problems and ("|cffffd100" .. problems .. "|r") or "")
         end
         local on = selectedSet ~= nil
-        for _, button in ipairs({ equipButton, needButton, editButton, deleteButton }) do button:SetEnabled(on) end
+        for _, button in ipairs({ equipButton, needButton, planButton, editButton, deleteButton }) do button:SetEnabled(on) end
+        sendButton:SetEnabled(#names > 0)
         simButton:SetShown(ns.Exporter() ~= nil)
         simButton:SetEnabled(on)
     end
@@ -178,7 +215,7 @@ end
 
 local function CreateImportPage(page)
     local hint = W.Text(page, "GameFontHighlightSmall",
-        L["Plan your gear on wowsims.com, then use Export, JSON there. Copy it, paste it below and click Read."])
+        L["Plan your gear on wowsims.com, then use Export, JSON there (or copy saved gear sets or talent builds). Paste it below and click Read."])
     hint:SetPoint("TOPLEFT", 0, 0)
     hint:SetWidth(LEFT_W)
     local area, edit = W.TextArea(page, LEFT_W, 280)
@@ -191,8 +228,24 @@ local function CreateImportPage(page)
             ns.Print(err, true)
             return
         end
-        imported = result
         edit:ClearFocus()
+        if result.kind == "builds" then
+            -- Talent builds: show them (they have no gear to keep).
+            for _, build in ipairs(result.builds) do build.class = result.class end
+            ns.ShowTalents(result.builds)
+            return
+        elseif result.kind == "sets" then
+            local names = {}
+            for _, set in ipairs(result.sets) do table.insert(names, set.name) end
+            W.Confirm(L["Save %d gear sets from the sim (%s)?"]:format(#result.sets, table.concat(names, ", ")), L["Save"], function()
+                for _, set in ipairs(result.sets) do
+                    selectedSet = Sets.SaveItems(Sets.FreeName(set.name), set.items, "sim", nil, { class = result.class })
+                end
+                ns.Toggle("sets")
+            end)
+            return
+        end
+        imported = result
         Refresh()
     end)
     readButton:SetPoint("TOPLEFT", area, "BOTTOMLEFT", 0, -6)
@@ -203,7 +256,7 @@ local function CreateImportPage(page)
     end)
     clearButton:SetPoint("LEFT", readButton, "RIGHT", 6, 0)
     local needButton = W.Button(page, L["Still need"], 97, function()
-        if imported then ns.ShowStillNeed(ns.MatchItems(imported.items), imported.name) end
+        if imported then ns.ShowStillNeed(ns.MatchItems(imported.items), imported.name, imported.plan) end
     end)
     needButton:SetPoint("TOPLEFT", readButton, "BOTTOMLEFT", 0, -6)
     local simButton = W.Button(page, L["Sim it"], 97, function()
@@ -225,36 +278,41 @@ local function CreateImportPage(page)
     summary:SetPoint("TOPLEFT", RIGHT_X, -(16 + ns.DOLL_HEIGHT + 2))
     summary:SetWidth(ns.DOLL_WIDTH)
 
-    local saveButton = W.Button(page, L["Save as gear set"], 140, function()
+    local saveButton = W.Button(page, L["Save as gear set"], 130, function()
         if not imported then return end
-        local items = imported.items
+        local items, plan = imported.items, imported.plan
         ns.EditSetWindow(L["Save this as a gear set"], imported.name, "", function(name, description)
             if Sets.All()[name] then
                 ns.Print(L["There's already a set called \"%s\". Pick another name, or delete that one first."]:format(name), true)
                 return false
             end
-            selectedSet = Sets.SaveItems(name, items, "sim", description)
+            selectedSet = Sets.SaveItems(name, items, "sim", description, plan)
         end)
     end)
     saveButton:SetPoint("TOPLEFT", RIGHT_X, -(PAGE_H - 22))
-    local equipButton = W.Button(page, L["Equip what I have"], 140, function()
+    local equipButton = W.Button(page, L["Equip what I have"], 130, function()
         if imported then Sets.EquipRows(ns.MatchItems(imported.items), imported.name) end
     end)
     equipButton:SetPoint("LEFT", saveButton, "RIGHT", 6, 0)
+    local planButton = W.Button(page, L["Plan"], 110, function()
+        if imported then ns.ShowPlan(imported.name, imported.plan) end
+    end)
+    planButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
+    PlanTooltip(planButton)
 
     function page.Refresh()
         if imported then
             local rows = ns.MatchItems(imported.items)
             title:SetText(imported.name)
             doll:SetRows(rows)
-            summary:SetText(SummaryText(rows))
+            summary:SetText(SummaryText(rows, imported.plan))
         else
             title:SetText(L["Nothing read yet"])
             doll:SetRows({})
             summary:SetText("")
         end
         local on = imported ~= nil
-        for _, button in ipairs({ saveButton, equipButton, needButton, simButton }) do button:SetEnabled(on) end
+        for _, button in ipairs({ saveButton, equipButton, needButton, simButton, planButton }) do button:SetEnabled(on) end
         simButton:SetShown(ns.Exporter() ~= nil)
     end
 end
@@ -275,6 +333,16 @@ local function CreateSettingsPage(page)
     Check(L["Button on the character window"], "charButton", function() ns.UpdateCharButton() end)
     Check(L["Chat messages when saving and equipping"], "chat")
     Check(L["Remember what's in your bank (shows \"in your bank\" when it's closed)"], "bankMemory")
+    Check(L["Point out missing enchants and empty sockets on what you wear"], "checkGear", function() Refresh() end)
+    local minimapCheck = W.Check(page, L["Minimap button"], function() return ns.db.minimap.show end, function(value)
+        ns.db.minimap.show = value
+        ns.UpdateMinimapButton()
+    end)
+    minimapCheck:SetPoint("TOPLEFT", 0, y)
+    y = y - 34
+    local tourButton = W.Button(page, L["Replay the tour"], 150, function() ns.StartTour() end)
+    tourButton:SetPoint("TOPLEFT", 0, y)
+    y = y - 22
 
     local exporterLine = W.Text(page, "GameFontHighlightSmall")
     exporterLine:SetPoint("TOPLEFT", 0, y - 12)
@@ -282,6 +350,16 @@ local function CreateSettingsPage(page)
     local about = W.Text(page, "GameFontDisableSmall",
         L["WoWSims Gear Sync %s. Saves and equips gear sets, and brings gear planned on wowsims.com into the game. Finding upgrades stays on the site."]:format(ns.VERSION))
     about:SetPoint("TOPLEFT", 0, y - 40)
+    local commands = W.Text(page, "GameFontHighlightSmall", table.concat({
+        "|cffffd100/wsgs|r  " .. L["open this window"],
+        "|cffffd100/wsgs save <name>|r  " .. L["save what you wear"],
+        "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
+        "|cffffd100/wsgs import|r, |cffffd100/wsgs inspect|r  " .. L["open those tabs"],
+        "|cffffd100/wsgs tour|r  " .. L["replay the tour"],
+        "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
+    }, "\n"))
+    commands:SetPoint("TOPLEFT", 0, y - 80)
+    commands:SetWidth(PAGE_W - 10)
     about:SetWidth(PAGE_W - 10)
 
     function page.Refresh()
@@ -317,6 +395,7 @@ local function CreateWindow()
     local tabList = {
         { "sets", L["Gear Sets"], CreateSetsPage },
         { "import", L["From wowsims.com"], CreateImportPage },
+        { "inspect", L["Inspect"], function(page) ns.CreateInspectPage(page, SIZE) end },
         { "settings", L["Settings"], CreateSettingsPage },
     }
     local previous
@@ -330,6 +409,14 @@ local function CreateWindow()
         end
         previous = tab
         tabs[key] = tab
+        -- Lit up by the tour.
+        tab.glow = tab:CreateTexture(nil, "OVERLAY")
+        tab.glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
+        tab.glow:SetBlendMode("ADD")
+        tab.glow:SetTexCoord(0, 0.75, 0, 0.609375)
+        tab.glow:SetPoint("TOPLEFT", -8, 6)
+        tab.glow:SetPoint("BOTTOMRIGHT", 8, -6)
+        tab.glow:Hide()
 
         local page = CreateFrame("Frame", nil, frame)
         page:SetPoint("TOPLEFT", PAGE_X, -PAGE_Y)
@@ -342,6 +429,8 @@ local function CreateWindow()
     frame:SetScript("OnShow", function() SelectTab(current) end)
 end
 
+function ns.TabButtons() return tabs end
+
 function ns.Toggle(tab)
     if not frame then CreateWindow() end
     if tab then current = tab end
@@ -350,6 +439,11 @@ function ns.Toggle(tab)
     else
         frame:Show()
         SelectTab(current)
+        -- The tour, once, the first time the window opens.
+        if not ns.db.tourSeen then
+            ns.db.tourSeen = true
+            C_Timer.After(0.2, function() ns.StartTour() end)
+        end
     end
 end
 
@@ -418,8 +512,11 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
     command = (command or ""):lower()
     if command == "" then
         ns.Toggle()
-    elseif command == "import" then
-        ns.Toggle("import")
+    elseif command == "import" or command == "inspect" or command == "settings" then
+        ns.Toggle(command)
+    elseif command == "tour" then
+        ns.Toggle("sets")
+        ns.StartTour()
     elseif command == "equip" and rest ~= "" then
         if Sets.All()[rest] then Sets.Equip(rest) else ns.Print(L["No set called \"%s\"."]:format(rest), true) end
     elseif command == "save" and rest ~= "" then
@@ -429,6 +526,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs import, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs import, /wsgs inspect, /wsgs tour, /wsgs errors"], true)
     end
 end

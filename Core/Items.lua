@@ -113,15 +113,32 @@ end
 ---Read the open bank's wearable items into this character's snapshot.
 local function SnapshotBank()
     if not ns.bankOpen then return end
-    local links = {}
+    local links, counts = {}, {}
     for _, bag in ipairs(ns.BankContainers()) do
         local ok, size = pcall(C_Container.GetContainerNumSlots, bag)
         for slot = 1, (ok and tonumber(size)) or 0 do
             local link = C_Container.GetContainerItemLink(bag, slot)
-            if link and ns.CanWear(link) then table.insert(links, link) end
+            if link then
+                if ns.CanWear(link) then
+                    table.insert(links, link)
+                else
+                    -- Everything else only as counts (consumables for the plan check).
+                    local id = ns.ItemId(link)
+                    local info = C_Container.GetContainerItemInfo and C_Container.GetContainerItemInfo(bag, slot)
+                    if id then counts[id] = (counts[id] or 0) + ((info and info.stackCount) or 1) end
+                end
+            end
         end
     end
-    ns.db.bank[ns.CharacterKey()] = { at = time(), links = links }
+    ns.db.bank[ns.CharacterKey()] = { at = time(), links = links, counts = counts }
+end
+
+---How many of a (not wearable) item are in the bank: live while it's open, else from the last visit.
+function ns.BankCount(id)
+    if ns.bankOpen then SnapshotBank() end
+    local snapshot = ns.db.bank[ns.CharacterKey()]
+    if not snapshot or not (ns.bankOpen or ns.db.bankMemory) then return 0 end
+    return (snapshot.counts and snapshot.counts[id]) or 0
 end
 
 ---Wearable items in the bank: live while it's open, otherwise from the last visit (setting).
@@ -228,9 +245,23 @@ end
 
 ---What's left to match a plan: items you don't have, and enchants or gems the plan has that yours
 ---don't. It only compares with the plan; it never judges which gear is better.
+---With a plan, also the plan's consumables that aren't in your bags.
 ---@param rows table[] from ns.MatchItems
----@return table[] entries { slotId, id, kind = "item"|"enchant"|"gems", link, gems, had }
-function ns.StillNeed(rows)
+---@param plan table|nil set.plan
+---@return table[] entries { slotId, id, kind = "item"|"enchant"|"gems"|"consumable", link, gems, had, bank, consumableKind }
+function ns.StillNeed(rows, plan)
+    local entries = ns.StillNeedGear(rows)
+    if plan and ns.Plan then
+        for _, row in ipairs(ns.Plan.ConsumableRows(plan)) do
+            if row.bags == 0 then
+                table.insert(entries, { id = row.id, kind = "consumable", consumableKind = row.kind, bank = row.bank })
+            end
+        end
+    end
+    return entries
+end
+
+function ns.StillNeedGear(rows)
     local entries = {}
     for _, row in ipairs(rows) do
         local item = row.item or {}

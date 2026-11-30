@@ -6,6 +6,7 @@
 --     source = "worn"|"sim",                          -- what it was saved from
 --     description = "Raid night, fire build",          -- optional, the player's own note
 --     items = { [slotId] = { id, enchant, gems, link } }, -- link only when the item was in the game
+--     plan = { class, talents, professions, consumables, buffs }, -- see Core/Plan.lua; worn sets keep yours
 -- }
 
 local DESCRIPTION_MAX = 200
@@ -61,7 +62,8 @@ function Sets.SaveWorn(name, description)
         end
     end
     local replaced = Sets.All()[name] ~= nil
-    Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description) }
+    Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description),
+        plan = ns.Plan and ns.Plan.Mine() or nil }
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     return name
 end
@@ -69,7 +71,8 @@ end
 ---Save items from elsewhere (the sim) as a set.
 ---@param items table<integer, table> slotId -> { id, enchant, link }
 ---@return string|nil name
-function Sets.SaveItems(name, items, source, description)
+---@param plan table|nil the plan's extras (Core/Plan.lua)
+function Sets.SaveItems(name, items, source, description, plan)
     name = CleanName(name)
     if not name then return nil end
     local copy, count = {}, 0
@@ -79,7 +82,8 @@ function Sets.SaveItems(name, items, source, description)
         count = count + 1
     end
     local replaced = Sets.All()[name] ~= nil
-    Sets.All()[name] = { saved = time(), source = source or "sim", items = copy, description = CleanDescription(description) }
+    Sets.All()[name] = { saved = time(), source = source or "sim", items = copy, description = CleanDescription(description),
+        plan = plan }
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     return name
 end
@@ -104,6 +108,16 @@ function Sets.Edit(old, new, description)
     set.description = CleanDescription(description)
     if new ~= old then all[new], all[old] = set, nil end
     return new
+end
+
+---A name that isn't taken yet: "Name", else "Name (2)", "Name (3)"...
+function Sets.FreeName(name)
+    local all, free, n = Sets.All(), name, 1
+    while all[free] do
+        n = n + 1
+        free = ("%s (%d)"):format(name, n)
+    end
+    return free
 end
 
 ---Where each item of a set is now.
