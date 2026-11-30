@@ -369,6 +369,7 @@ function ns.CreateFinderPage(frame, size)
         card:SetBackdrop(W.BACKDROP)
         card:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
         card:SetBackdropBorderColor(0.4, 0.4, 0.4)
+        if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
         card:SetSize(CARD_W, CARD_H)
         card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + CARD_GAP), -28 - math.floor((i - 1) / 2) * (CARD_H + CARD_GAP))
         card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")

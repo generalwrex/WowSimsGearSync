@@ -17,7 +17,7 @@ Finding upgrades stays on the site. Gear Sync never weighs or scores gear.
 - **Chat links**: Link puts `[WowSims: set name]` in your chat box; other Gear Sync players click it to see the set.
 - **Updates**: one chat note when someone has a newer Gear Sync; `/wsgs version` lists who has which.
 - **Sim it**: with the WowSims exporter installed, puts the gear on and opens the exporter with it, ready to paste into the site.
-- **Settings**: character window and minimap buttons, chat messages, bank memory, the gear check, update notes, a short tour (it also runs the first time you open the window), links and commands.
+- **Settings**: the look (Classic, Dark, Darker classic or Modern), character window and minimap buttons, chat messages, bank memory, the gear check, update notes, a short tour (it also runs the first time you open the window), links and commands.
 
 **Sharing is off until you turn it on** (Gear Finder tab, My sharing), and you pick who gets them: everyone, guild and party, guild only or party only. Shared sets go to other Gear Sync players on your faction through hidden addon messages, never chat. Click a set or build under My sharing (or untick "Share this one") to keep it to yourself.
 

@@ -16,6 +16,7 @@ local DEFAULTS = {
     chat = true,        -- chat messages after saving and equipping
     bankMemory = true,  -- remember the bank, so "in your bank" shows when it's closed
     checkGear = true,   -- point out missing enchants and empty sockets on what you wear
+    theme = "classic",  -- Classic, Dark, Darker classic (dusk) or Modern (MortarStack's Theme)
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
@@ -38,6 +39,16 @@ function ns.Safely(label, fn, ...)
             while #errors > 20 do table.remove(errors, 1) end
         end
         ns.Print(L["Something went wrong (%s). /wsgs errors shows it."]:format(label), true)
+    end
+    return ok
+end
+
+---Like Safely, but never says anything in chat (for things that run often, like the theme).
+function ns.Quietly(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok and ns.db and ns.db.errors then
+        table.insert(ns.db.errors, ("%s: %s"):format(label, tostring(err)))
+        while #ns.db.errors > 20 do table.remove(ns.db.errors, 1) end
     end
     return ok
 end
@@ -108,4 +119,8 @@ ns.On("ADDON_LOADED", function(_, name)
     ns.Table(db, "errors")
     ns.db = db
     for _, fn in ipairs(readyFns) do ns.Safely("ready", fn) end
+    if ns.Theme then
+        ns.Safely("theme", ns.Theme.Login)
+        ns.Safely("theme", ns.Theme.Apply)
+    end
 end)

@@ -3,4 +3,5 @@
     <Script file="MortarStack.lua"/>
     <Script file="Modules\Core.lua"/>
     <Script file="Modules\Net.lua"/>
+    <Script file="Modules\Theme.lua"/>
 </Ui>

@@ -5,8 +5,18 @@ local _, ns = ...
 local W = {}
 ns.W = W
 
--- The look matches the WowSims exporter's window (the classic dialog box): gold title plate on
--- top, gray pane boxes inside, a status bar and a Close button at the bottom, folder tabs.
+-- Classic look: the game's dialog box with the gold title plate, gray panes, a status bar and a
+-- Close button at the bottom, folder tabs. MortarStack's Theme switches all of it to Dark, Darker
+-- classic or Modern (flat panels, square buttons) at any time: Settings > Theme.
+
+local Theme = MortarStack and MortarStack:Has("Theme") and MortarStack:Get("Theme")
+ns.Theme = Theme and Theme.New({
+    store = function() return ns.db end,
+    name = "WoWSims Gear Sync",
+    quietly = function(label, fn, ...) return ns.Quietly(label, fn, ...) end,
+    print = function(text) if ns.Print then ns.Print(text, true) end end,
+    L = ns.L,
+}) or nil
 
 -- Gray pane (lists, text boxes, the tab area, the status bar).
 W.BACKDROP = {
@@ -30,6 +40,7 @@ function W.Box(parent)
     box:SetBackdrop(W.BACKDROP)
     box:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
     box:SetBackdropBorderColor(0.4, 0.4, 0.4)
+    if ns.Theme then ns.Theme.Pane(box, { backdrop = W.BACKDROP }) end
     return box
 end
 
@@ -70,6 +81,13 @@ function W.Window(name, width, height, strata, withBar)
         title:SetText(text)
         mid:SetWidth((title:GetStringWidth() or 0) + 10)
     end
+    if ns.Theme then
+        ns.Theme.Dialog(window, {
+            backdrop = W.DIALOG_BACKDROP, textures = { left, mid, right }, title = title,
+            plateTitle = function(t) t:SetPoint("TOP", mid, "TOP", 0, -14) end,
+            flatTitle = function(t) t:SetPoint("TOP", window, "TOP", 0, -8) end,
+        })
+    end
 
     -- Drag by the top strip.
     local grip = CreateFrame("Frame", nil, window)
@@ -91,6 +109,7 @@ function W.Window(name, width, height, strata, withBar)
         bar:SetBackdrop(W.BACKDROP)
         bar:SetBackdropColor(0.1, 0.1, 0.1)
         bar:SetBackdropBorderColor(0.4, 0.4, 0.4)
+        if ns.Theme then ns.Theme.Pane(bar, { backdrop = W.BACKDROP, solid = true }) end
         local status = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         status:SetPoint("TOPLEFT", 7, -2)
         status:SetPoint("BOTTOMRIGHT", -7, 2)
@@ -139,12 +158,18 @@ function W.Tab(parent, text, onClick)
         highlight:SetPoint("RIGHT", tab, "RIGHT", -10, -4)
     end
     tab:SetScript("OnClick", function() ns.Safely("tab", onClick) end)
+    local isSelected = false
     function tab:SetSelected(selected)
+        isSelected = selected and true or false
         for _, t in ipairs(off) do t:SetShown(not selected) end
         for _, t in ipairs(on) do t:SetShown(selected) end
         label:ClearAllPoints()
         label:SetPoint("CENTER", tab, "CENTER", 0, selected and -2 or -3)
         if selected then tab:Disable() else tab:Enable() end
+        if ns.Theme then ns.Theme.RefreshTab(tab) end
+    end
+    if ns.Theme then
+        ns.Theme.Tab(tab, { art = { off[1], off[2], off[3], on[1], on[2], on[3] }, selected = function() return isSelected end })
     end
     tab:SetSelected(false)
     return tab

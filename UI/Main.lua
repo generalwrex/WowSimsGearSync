@@ -390,6 +390,31 @@ local function CreateSettingsPage(page)
     DbCheck(L["Point out missing enchants and sockets"], "checkGear", function() Refresh() end)
 
     DbCheck(L["Tell me when a newer Gear Sync is out"], "versionNotify")
+    if ns.Theme then
+        y = y - 8
+        Header(L["Theme"], 0, y)
+        y = y - 18
+        local themeChecks = {}
+        for i, info in ipairs(ns.Theme.THEMES) do
+            local key = info[1]
+            local check = W.Check(page, info[2], function() return ns.Theme.Name() == key end, function()
+                ns.Theme.Set(key)
+                for _, other in ipairs(themeChecks) do other:SetChecked(ns.Theme.Name() == other.key) end
+            end)
+            check.key = key
+            check:SetPoint("TOPLEFT", ((i - 1) % 2) * 150, y - math.floor((i - 1) / 2) * 24)
+            check:SetScript("OnEnter", function(self)
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(info[2])
+                GameTooltip:AddLine(info[3], 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            check:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            check:SetScript("OnShow", function(self) self:SetChecked(ns.Theme.Name() == key) end)
+            table.insert(themeChecks, check)
+        end
+        y = y - 50
+    end
     y = y - 8
     Header(L["Sharing"], 0, y)
     local shareNote = W.Text(page, "GameFontDisableSmall",
@@ -564,6 +589,7 @@ _G.WowSimsGearSync = {
     Data = function() return ns.db end,
     Refresh = function() if ns.RefreshWindow then ns.RefreshWindow() end end,
     Talents = function() return ns.Talents and ns.Talents.StringOf("player") end,
+    TalentTrees = function() return ns.TALENT_TREES end,
 }
 
 -- Character window button --------------------------------------------------------
