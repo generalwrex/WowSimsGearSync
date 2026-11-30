@@ -372,36 +372,26 @@ function ns.UpdateCharButton()
     if not charButton then
         if not ns.db.charButton then return end
         charButton = CreateFrame("Button", nil, CharacterFrame)
-        -- Small and quiet: a faded gray icon that only lights up under the mouse.
-        charButton:SetSize(16, 16)
+        charButton:SetSize(22, 22)
         local closeButton = CharacterFrame.CloseButton or _G.CharacterFrameCloseButton
         if closeButton then
-            charButton:SetPoint("RIGHT", closeButton, "LEFT", -1, 0)
+            charButton:SetPoint("RIGHT", closeButton, "LEFT", -2, 0)
         else
-            charButton:SetPoint("TOPRIGHT", -26, -4)
+            charButton:SetPoint("TOPRIGHT", -28, -2)
         end
         charButton:SetFrameLevel(CharacterFrame:GetFrameLevel() + 10)
         local icon = charButton:CreateTexture(nil, "ARTWORK")
         icon:SetAllPoints()
         icon:SetTexture("Interface\\Icons\\INV_Chest_Plate16")
-        icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) -- trim the icon's built-in border
-        local function Quiet(on)
-            icon:SetDesaturated(on)
-            charButton:SetAlpha(on and 0.5 or 1)
-        end
-        Quiet(true)
+        charButton:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
         charButton:SetScript("OnClick", function() ns.Toggle() end)
         charButton:SetScript("OnEnter", function(self)
-            Quiet(false)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetText(L["WoWSims Gear Sync"])
             GameTooltip:AddLine(L["Gear sets and gear from wowsims.com"], 1, 1, 1)
             GameTooltip:Show()
         end)
-        charButton:SetScript("OnLeave", function()
-            Quiet(true)
-            GameTooltip:Hide()
-        end)
+        charButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     end
     charButton:SetShown(ns.db.charButton and true or false)
 end
