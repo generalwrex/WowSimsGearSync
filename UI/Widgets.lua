@@ -104,7 +104,12 @@ function W.Window(name, width, height, strata, withBar, portrait)
     end
     if ns.Theme then
         if native then
-            ns.Theme.Window(window)
+            -- Our own background under the frame's art: the flat themes hide that art, and the
+            -- window would be see-through without this (the theme colors it).
+            local bg = window:CreateTexture(nil, "BACKGROUND", nil, -8)
+            bg:SetPoint("TOPLEFT", 2, -2)
+            bg:SetPoint("BOTTOMRIGHT", -2, 2)
+            ns.Theme.Background(bg, window)
         else
             ns.Theme.Dialog(window, { backdrop = W.DIALOG_BACKDROP, title = titleText })
         end
