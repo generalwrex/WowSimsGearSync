@@ -550,6 +550,8 @@ _G.WowSimsGearSync = {
     Net = function() return ns.Share and ns.Share.net end,
     Data = function() return ns.db end,
     Refresh = function() if ns.RefreshWindow then ns.RefreshWindow() end end,
+    ExpectAnswers = function() if ns.Share then ns.Share.ExpectAnswers() end end,
+    Talents = function() return ns.Talents and ns.Talents.StringOf("player") end,
 }
 
 -- Character window button --------------------------------------------------------

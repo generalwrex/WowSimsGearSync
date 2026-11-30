@@ -431,6 +431,9 @@ function Share.AskGroup(where)
     ns.Print(L["Asked for everyone's gear. It shows up on the Inspect tab as it arrives."], true)
 end
 
+---Take group answers for the next few minutes, as after asking (for tools that play messages).
+function Share.ExpectAnswers() groupAskedAt = GetTime() end
+
 ---Ask the group who has Gear Sync (answers fill the Group tab).
 function Share.WhoHas()
     if not net then return end
