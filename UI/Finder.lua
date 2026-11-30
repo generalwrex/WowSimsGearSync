@@ -567,6 +567,9 @@ function ns.CreateFinderPage(frame, size)
         end
         model:SetScript("OnModelLoaded", function() model.Dress() end)
         card.model = model
+        card.portrait = ns.CreatePortrait(card, 26)
+        card.portrait:SetPoint("TOPLEFT", model, "TOPLEFT", 4, -2)
+        card.portrait:SetFrameLevel(model:GetFrameLevel() + 2)
         card:SetScript("OnClick", function(self)
             if not self.entry then return end
             selectedKey = KeyOf(self.entry)
@@ -688,6 +691,10 @@ function ns.CreateFinderPage(frame, size)
                     local rows = {}
                     for _, row in ipairs(matched) do rows[row.slotId] = row end
                     card.model.rows = matched
+                    -- Another race or sex: the model wears it on you, their portrait as a badge.
+                    if ns.LooksLikeMe(entry.race, entry.sex) or not card.portrait:Set(entry.race, entry.sex, entry.class) then
+                        card.portrait:Hide()
+                    end
                     pcall(function()
                         card.model:SetUnit("player")
                         if card.model.SetPortraitZoom then card.model:SetPortraitZoom(0) end
@@ -955,7 +962,7 @@ function ns.CreateFinderPage(frame, size)
             info:SetText(line)
             if isSets then
                 local rows = Rows()
-                doll:SetLook(current.race, current.sex)
+                doll:SetLook(current.race, current.sex, current.class)
                 doll:SetRows(rows)
                 local text = HaveText(rows)
                 if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then

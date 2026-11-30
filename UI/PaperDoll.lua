@@ -10,6 +10,72 @@ local SLOT_SIZE = 37
 local SLOT_STEP = 44
 
 ns.DOLL_WIDTH = 400
+
+-- Someone else's character: Forever's models can't change race, so a model shows only when the
+-- set's race and sex are yours; otherwise the race portrait from character creation stands in.
+local RACE_TOKEN = { Scourge = "undead" }
+
+---The race portrait atlas for a race ID and sex (UnitSex: 2 male, 3 female), nil if the game has none.
+function ns.RaceAtlas(race, sex)
+    local info = race and C_CreatureInfo and C_CreatureInfo.GetRaceInfo and C_CreatureInfo.GetRaceInfo(race)
+    if not (info and info.clientFileString) then return nil end
+    local token = RACE_TOKEN[info.clientFileString] or info.clientFileString:lower()
+    local gender = sex == 3 and "female" or "male"
+    for _, name in ipairs({ "raceicon128-" .. token .. "-" .. gender, "raceicon-" .. token .. "-" .. gender }) do
+        if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) then return name end
+    end
+end
+
+---The class icon atlas ("classicon-mage"), nil if the game has none.
+function ns.ClassAtlas(class)
+    local name = class and ("classicon-" .. class:lower())
+    if name and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) then return name end
+end
+
+---Whether a set's model can be shown as it is: no race known, or the same race and sex as you.
+function ns.LooksLikeMe(race, sex)
+    if not race then return true end
+    return race == select(3, UnitRace("player")) and (sex or UnitSex("player")) == UnitSex("player")
+end
+
+---A portrait (race picture with the class icon on its corner) on a parent, hidden at first.
+---portrait:Set(race, sex, class) shows it and returns true, or returns false if there's no picture.
+function ns.CreatePortrait(parent, size)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(size, size)
+    frame.race = frame:CreateTexture(nil, "ARTWORK")
+    frame.race:SetAllPoints()
+    -- Round, inside the ring (the race pictures are square).
+    if frame.CreateMaskTexture then
+        local mask = frame:CreateMaskTexture()
+        mask:SetAllPoints(frame.race)
+        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        frame.race:AddMaskTexture(mask)
+    end
+    frame.ring = frame:CreateTexture(nil, "OVERLAY")
+    frame.ring:SetPoint("TOPLEFT", -size * 0.06, size * 0.06)
+    frame.ring:SetPoint("BOTTOMRIGHT", size * 0.06, -size * 0.06)
+    frame.ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    frame.ring:SetTexCoord(0, 0.6, 0, 0.6)
+    frame.class = frame:CreateTexture(nil, "OVERLAY", nil, 2)
+    frame.class:SetSize(math.floor(size * 0.34), math.floor(size * 0.34))
+    frame.class:SetPoint("BOTTOMRIGHT", size * 0.04, -size * 0.04)
+    frame:Hide()
+    function frame:Set(race, sex, class)
+        local atlas = ns.RaceAtlas(race, sex)
+        if not atlas then
+            self:Hide()
+            return false
+        end
+        self.race:SetAtlas(atlas)
+        local classAtlas = ns.ClassAtlas(class)
+        if classAtlas then self.class:SetAtlas(classAtlas) end
+        self.class:SetShown(classAtlas ~= nil)
+        self:Show()
+        return true
+    end
+    return frame
+end
 ns.DOLL_HEIGHT = 8 * SLOT_STEP + SLOT_SIZE + 16
 
 local leftSlots = { "HeadSlot", "NeckSlot", "ShoulderSlot", "BackSlot", "ChestSlot", "ShirtSlot", "TabardSlot", "WristSlot" }
@@ -136,9 +202,22 @@ function ns.CreateDoll(parent)
         end)
     end
     model:SetScript("OnModelLoaded", function() model.DressInSet() end)
-    ---Whose body the model shows: race ID + sex (UnitSex: 2 male, 3 female), nil = your own.
-    function doll:SetLook(race, sex)
+    -- Someone else's race or sex: the model still wears the set (on you, like the dressing room),
+    -- with their race portrait as a badge in the corner and a note.
+    local portrait = ns.CreatePortrait(doll, 44)
+    portrait:SetPoint("TOPLEFT", model, "TOPLEFT", 6, -6)
+    portrait:SetFrameLevel(model:GetFrameLevel() + 2)
+    local onYou = doll:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    onYou:SetPoint("TOPLEFT", portrait, "BOTTOMLEFT", -4, -6)
+    onYou:SetText(L["Shown on your character"])
+    onYou:Hide()
+    doll.portrait = portrait
+    ---Whose character this set is: race ID, sex (UnitSex: 2 male, 3 female), class. Nil race = yours.
+    function doll:SetLook(race, sex, class)
         model.race, model.sex = race, sex
+        local other = not ns.LooksLikeMe(race, sex) and portrait:Set(race, sex, class)
+        if not other then portrait:Hide() end
+        onYou:SetShown(other and true or false)
     end
 
     function doll:SetRows(rows)
