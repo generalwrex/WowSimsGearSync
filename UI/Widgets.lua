@@ -59,6 +59,10 @@ function W.Window(name, width, height, strata, withBar, portrait)
     window:SetSize(width, height)
     window:SetPoint("CENTER")
     window:SetFrameStrata(strata or "HIGH")
+    -- On top of other windows in the same strata when shown or clicked (otherwise their parts
+    -- interleave and one shows through the other).
+    window:SetToplevel(true)
+    window:HookScript("OnShow", function(self) self:Raise() end)
     window:EnableMouse(true)
     window:SetMovable(true)
     window:SetClampedToScreen(true)

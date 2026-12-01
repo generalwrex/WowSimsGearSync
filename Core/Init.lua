@@ -6,6 +6,7 @@
 local ADDON, ns = ...
 
 ns.VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata)(ADDON, "Version") or "?"
+ns.LOGO = "Interface\\AddOns\\WowSimsGearSync\\Media\\Logo" -- the Gear Sync logo (window, minimap button, addon list)
 
 -- Strings are keyed by their English text; a missing translation shows the English.
 ns.L = setmetatable({}, { __index = function(_, key) return key end })
@@ -18,6 +19,7 @@ local DEFAULTS = {
     checkGear = true,   -- point out missing enchants and empty sockets on what you wear
     theme = "classic",  -- Classic, Dark, Darker classic (dusk) or Modern (MortarStack's Theme)
     equipManager = true, -- keep each set in the game's Equipment Manager (fast swaps, action bars)
+    showTabard = true,  -- tabards on the paper dolls and models (shirts always show)
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.

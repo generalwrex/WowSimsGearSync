@@ -1,0 +1,173 @@
+-- The setup: a few steps the first time the window opens (and again from Settings or /wsgs setup)
+-- for the choices that matter before anything else: who you share with, finding what others
+-- share, the Equipment Manager and buttons, and the look. Then it offers the tour.
+
+local _, ns = ...
+local L = ns.L
+local W = ns.W
+
+local WIDTH, HEIGHT = 460, 400
+local frame, steps, stepIndex, back, nextButton, stepText
+
+local function Text(parent, font, text, y, width)
+    local line = W.Text(parent, font, text)
+    line:SetPoint("TOPLEFT", 0, y)
+    line:SetWidth(width or (WIDTH - 60))
+    line:SetSpacing(3)
+    return line
+end
+
+local function Check(parent, text, y, get, set)
+    local check = W.Check(parent, text, get, set)
+    check:SetPoint("TOPLEFT", 0, y)
+    check:SetScript("OnShow", function(self) self:SetChecked(get() and true or false) end)
+    return check
+end
+
+-- Who your sets and builds go to (the same choices as My sharing).
+local SCOPES = { "none", "everyone", "guildparty", "guild", "party" }
+local SCOPE_TEXT = { none = L["Nobody (keep them on this computer)"], everyone = L["Everyone on my faction"],
+    guildparty = L["My guild and party"], guild = L["My guild only"], party = L["My party only"] }
+
+local function Scope() return ns.db.share and ns.Share.Scope() or "none" end
+
+local function SetScope(choice)
+    local wasOn = ns.db.share
+    if choice == "none" then
+        ns.db.share = false
+        if wasOn then ns.Share.SharingChanged() end
+    else
+        ns.db.shareTo = choice
+        ns.db.share = true
+        if wasOn then ns.Share.ScopeChanged() else ns.Share.SharingChanged() end
+    end
+end
+
+local function BuildSteps(holder)
+    local list = {}
+    local function Step(build)
+        local page = CreateFrame("Frame", nil, holder)
+        page:SetAllPoints()
+        page:Hide()
+        build(page)
+        table.insert(list, page)
+    end
+
+    Step(function(page)
+        Text(page, "GameFontNormalLarge", L["Welcome to WoWSims Gear Sync"], 0)
+        Text(page, "GameFontHighlight", L["Plan your gear on wowsims.com, bring it into the game, and keep it as gear sets you can equip in one click. Share your sets and talent builds with other Gear Sync players, and browse theirs in the Gear Finder."], -30)
+        Text(page, "GameFontDisableSmall", L["A few quick choices first. You can change all of them later in Settings."], -120)
+    end)
+
+    Step(function(page)
+        Text(page, "GameFontNormalLarge", L["Sharing"], 0)
+        Text(page, "GameFontHighlightSmall", L["Share my gear sets and talent builds with:"], -28)
+        local checks = {}
+        for i, choice in ipairs(SCOPES) do
+            local check = Check(page, SCOPE_TEXT[choice], -46 - (i - 1) * 24, function() return Scope() == choice end, function()
+                SetScope(choice)
+                for _, other in ipairs(checks) do other:SetChecked(Scope() == other.choice) end
+            end)
+            check.choice = choice
+            table.insert(checks, check)
+        end
+        Check(page, L["Find what others share (Gear Finder)"], -180, function() return ns.db.finder end, function(value)
+            ns.db.finder = value
+            if ns.Share.net then ns.Share.net.UpdateChannel() end
+        end)
+        Text(page, "GameFontDisableSmall", L["Sharing goes through hidden addon messages, never chat, and only to your own faction. You can keep any one set to yourself later."], -210)
+    end)
+
+    Step(function(page)
+        Text(page, "GameFontNormalLarge", L["Gear sets"], 0)
+        local y = -30
+        if ns.EM.Available() then
+            Check(page, L["Keep my sets in the Equipment Manager"], y, function() return ns.db.equipManager ~= false end, function(value)
+                ns.db.equipManager = value
+            end)
+            Text(page, "GameFontDisableSmall", L["Fast swaps, and you can put a set on an action bar."], y - 24)
+            y = y - 54
+        end
+        Check(page, L["Button on the character window"], y, function() return ns.db.charButton end, function(value)
+            ns.db.charButton = value
+            ns.UpdateCharButton()
+        end)
+        Check(page, L["Minimap button"], y - 24, function() return ns.db.minimap.show end, function(value)
+            ns.db.minimap.show = value
+            ns.UpdateMinimapButton()
+        end)
+        Check(page, L["Point out missing enchants and sockets"], y - 48, function() return ns.db.checkGear end, function(value)
+            ns.db.checkGear = value
+        end)
+        Check(page, L["Show tabards"], y - 72, function() return ns.db.showTabard ~= false end, function(value)
+            ns.db.showTabard = value
+        end)
+    end)
+
+    if ns.Theme then
+        Step(function(page)
+            Text(page, "GameFontNormalLarge", L["Look"], 0)
+            local checks = {}
+            for i, info in ipairs(ns.Theme.THEMES) do
+                local key = info[1]
+                local check = Check(page, info[2], -30 - (i - 1) * 24, function() return ns.Theme.Name() == key end, function()
+                    ns.Theme.Set(key)
+                    for _, other in ipairs(checks) do other:SetChecked(ns.Theme.Name() == other.key) end
+                end)
+                check.key = key
+                table.insert(checks, check)
+            end
+        end)
+    end
+
+    Step(function(page)
+        Text(page, "GameFontNormalLarge", L["All set"], 0)
+        Text(page, "GameFontHighlight", L["Save what you're wearing on the Gear Sets tab, paste a plan from wowsims.com on the Import tab, and look around the Gear Finder for what others share."], -30)
+        local tour = W.Button(page, L["Show me around"], 160, function()
+            frame:Hide()
+            ns.StartTour()
+        end)
+        tour:SetPoint("TOPLEFT", 0, -110)
+    end)
+    return list
+end
+
+local function ShowStep(i)
+    stepIndex = math.max(1, math.min(#steps, i))
+    for n, page in ipairs(steps) do page:SetShown(n == stepIndex) end
+    back:SetEnabled(stepIndex > 1)
+    nextButton:SetText(stepIndex == #steps and L["Done"] or L["Next"])
+    stepText:SetText(L["Step %d of %d"]:format(stepIndex, #steps))
+end
+
+local function Create()
+    frame = W.Window("WowSimsGearSyncSetupFrame", WIDTH, HEIGHT, "DIALOG", true)
+    frame:SetTitle(L["Gear Sync setup"])
+    local holder = CreateFrame("Frame", nil, frame)
+    holder:SetPoint("TOPLEFT", 30, -40)
+    holder:SetPoint("BOTTOMRIGHT", -30, 70)
+    steps = BuildSteps(holder)
+    back = W.Button(frame, L["Back"], 90, function() ShowStep(stepIndex - 1) end)
+    back:SetPoint("BOTTOMLEFT", 24, 36)
+    nextButton = W.Button(frame, L["Next"], 90, function()
+        if stepIndex == #steps then
+            frame:Hide()
+        else
+            ShowStep(stepIndex + 1)
+        end
+    end)
+    nextButton:SetPoint("BOTTOMRIGHT", -24, 36)
+    stepText = W.Text(frame, "GameFontDisableSmall")
+    stepText:SetPoint("BOTTOM", 0, 42)
+    frame:HookScript("OnHide", function()
+        ns.db.setupDone = true
+        if ns.RefreshWindow then ns.RefreshWindow() end
+    end)
+end
+
+---Open the setup on its first step.
+function ns.ShowSetup()
+    if not frame then Create() end
+    frame:Show()
+    ShowStep(1)
+end

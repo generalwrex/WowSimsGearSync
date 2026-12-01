@@ -64,8 +64,9 @@ function Sets.SaveWorn(name, description, private)
     end
     local replaced = Sets.All()[name] ~= nil
     local old = Sets.All()[name]
+    local look = ns.WornLook()
     Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description),
-        plan = ns.Plan and ns.Plan.Mine() or nil, shareId = old and old.shareId }
+        plan = ns.Plan and ns.Plan.Mine() or nil, shareId = old and old.shareId, shirt = look.shirt, tabard = look.tabard }
     if private == nil then private = old and old.private end
     Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))

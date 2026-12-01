@@ -265,7 +265,7 @@ local function CreateSetsPage(page)
             title:SetText(("%s  |cff9d9d9d%s, %s|r%s"):format(selectedSet, from, date("%Y-%m-%d", set.saved or 0), shared))
             description:SetText(set.description and ("|cffd8c8a0" .. set.description .. "|r") or
                 ("|cff9d9d9d" .. L["No description. Click Edit to add one."] .. "|r"))
-            doll:SetRows(rows)
+            doll:SetRows(rows, ns.LookOf(set))
             summary:SetText(SummaryText(rows, set.plan))
             local n = ns.Comments.Count(set)
             commentsButton:SetText(n > 0 and L["Comments (%d)"]:format(n) or L["Comments"])
@@ -274,7 +274,7 @@ local function CreateSetsPage(page)
         else
             title:SetText(L["What you're wearing now"])
             description:SetText(#names > 0 and ("|cff9d9d9d" .. L["Pick a gear set on the left to see it here."] .. "|r") or "")
-            doll:SetRows(WornRows())
+            doll:SetRows(WornRows(), ns.WornLook())
             dpsLine:SetText("")
             local problems = ns.db.checkGear and ns.Plan.WornProblemsText()
             summary:SetText(problems and ("|cffffd100" .. problems .. "|r") or "")
@@ -456,6 +456,7 @@ local function CreateSettingsPage(page)
     if ns.EM.Available() then
         DbCheck(L["Keep my sets in the Equipment Manager"], "equipManager")
     end
+    DbCheck(L["Show tabards"], "showTabard", function() Refresh() end)
 
     DbCheck(L["Tell me when a newer Gear Sync is out"], "versionNotify")
     if ns.Theme then
@@ -490,11 +491,13 @@ local function CreateSettingsPage(page)
     shareNote:SetPoint("TOPLEFT", 4, y - 18)
     shareNote:SetWidth(COL_W - 10)
     local shareButton = W.Button(page, L["Open My sharing"], 150, function() ns.ShowMySharing() end)
-    shareButton:SetPoint("TOPLEFT", 0, y - 34)
-    y = y - 70
+    shareButton:SetPoint("TOPLEFT", shareNote, "BOTTOMLEFT", -4, -6) -- under the note, however many lines it wraps to
+    y = y - 82
 
     local tourButton = W.Button(page, L["Replay the tour"], 150, function() ns.StartTour() end)
     tourButton:SetPoint("TOPLEFT", 0, y)
+    local setupButton = W.Button(page, L["Run the setup again"], 140, function() ns.ShowSetup() end)
+    setupButton:SetPoint("LEFT", tourButton, "RIGHT", 6, 0)
 
     -- About, on the right.
     local x = COL_W + 16
@@ -535,7 +538,7 @@ local function CreateSettingsPage(page)
         "|cffffd100/wsgs save <name>|r  " .. L["save what you wear"],
         "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
         "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r",
-        "|cffffd100/wsgs tour|r  " .. L["replay the tour"],
+        "|cffffd100/wsgs tour|r, |cffffd100setup|r  " .. L["replay the tour or the setup"],
         "|cffffd100/wsgs version|r  " .. L["who has which Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
     }, "\n"))
@@ -575,7 +578,7 @@ end
 
 local function CreateWindow()
     -- The game's own window with the round portrait, folder tabs over a gray pane, a status line.
-    frame = W.Window("WowSimsGearSyncFrame", WIDTH, HEIGHT, "HIGH", true, "Interface\\Icons\\INV_Chest_Plate16")
+    frame = W.Window("WowSimsGearSyncFrame", WIDTH, HEIGHT, "HIGH", true, ns.LOGO)
     frame:SetTitle(L["WoWSims Gear Sync"] .. " " .. ns.VERSION)
     frame:SetStatus(L["Plan on wowsims.com, keep your gear sets here."])
 
@@ -639,10 +642,11 @@ function ns.Toggle(tab)
     else
         frame:Show()
         SelectTab(current)
-        -- The tour, once, the first time the window opens.
-        if not ns.db.tourSeen then
+        -- The setup, once, the first time the window opens (it offers the tour at the end).
+        if not ns.db.setupDone then
+            ns.db.setupDone = true
             ns.db.tourSeen = true
-            C_Timer.After(0.2, function() ns.StartTour() end)
+            C_Timer.After(0.2, function() ns.ShowSetup() end)
         end
     end
 end
@@ -654,6 +658,8 @@ _G.WowSimsGearSync = {
     Open = function(tab) ns.Toggle(tab or "sets") end,
     version = ns.VERSION,
     Net = function() return ns.Share and ns.Share.net end,
+    -- Forget a newer version heard this session (tools that fake one clean up after themselves).
+    ForgetNewer = function() if ns.Share then ns.Share.newer = nil end end,
     Data = function() return ns.db end,
     Refresh = function() if ns.RefreshWindow then ns.RefreshWindow() end end,
     Talents = function() return ns.Talents and ns.Talents.StringOf("player") end,
@@ -728,6 +734,8 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         local list = ns.Share.Versions()
         if #list == 0 then ns.Print(L["No other Gear Sync players heard yet this session."], true) end
         for _, entry in ipairs(list) do ns.Print(("%s: %s"):format(ns.ShortName(entry.name), entry.version), true) end
+    elseif command == "setup" then
+        ns.ShowSetup()
     elseif command == "tour" then
         ns.Toggle("sets")
         ns.StartTour()
@@ -740,6 +748,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs tour, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs tour, /wsgs setup, /wsgs errors"], true)
     end
 end

@@ -1,0 +1,14 @@
+# WoWSims Gear Sync: how the BigWigs packager builds the CurseForge zip.
+package-as: WowSimsGearSync
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - README.md
+  - CHANGELOG.md
+  - CURSEFORGE.md
+  - .gitignore
+  - .gitattributes

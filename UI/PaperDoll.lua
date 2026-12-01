@@ -24,9 +24,14 @@ function ns.DressModel(model)
     if not rows or #rows == 0 then return end
     dressed[model] = true
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local list = {}
+    for _, row in ipairs(rows) do list[#list + 1] = row end
+    local look = model.look or {}
+    if look.shirt then list[#list + 1] = { id = look.shirt } end
+    if look.tabard and ns.db.showTabard ~= false then list[#list + 1] = { id = look.tabard } end
     ns.Safely("dress model", function()
         model:Undress()
-        for _, row in ipairs(rows) do
+        for _, row in ipairs(list) do
             if not asked[row.id] and getInfo and not getInfo(row.id) and C_Item and C_Item.RequestLoadItemDataByID then
                 asked[row.id] = true
                 waiting[row.id] = true
@@ -173,9 +178,15 @@ function ns.CreateDoll(parent)
         model.race, model.sex = race, sex
     end
 
-    function doll:SetRows(rows)
+    ---rows from ns.MatchItems; look = { shirt, tabard } item IDs (only for looks), optional.
+    function doll:SetRows(rows, look)
+        look = look or {}
+        model.look = look
         local bySlot = {}
         for _, row in ipairs(rows) do bySlot[row.slotId] = row end
+        -- Shirt and tabard show as they are (they're not part of the set's gear).
+        if look.shirt then bySlot[4] = { slotId = 4, id = look.shirt, where = "look" } end
+        if look.tabard and ns.db.showTabard ~= false then bySlot[19] = { slotId = 19, id = look.tabard, where = "look" } end
         for _, slot in ipairs(self.slots) do
             local row = bySlot[slot.slotId]
             if row then

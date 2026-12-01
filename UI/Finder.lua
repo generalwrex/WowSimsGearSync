@@ -35,6 +35,7 @@ local function Fuzzy(text, q)
     end
     return true
 end
+ns.FinderMatches = Fuzzy
 
 ---A race's name from its ID ("Undead"), or "".
 local function RaceName(race)
@@ -677,6 +678,7 @@ function ns.CreateFinderPage(frame, size)
                     local rows = {}
                     for _, row in ipairs(matched) do rows[row.slotId] = row end
                     card.model.rows = matched
+                    card.model.look = ns.LookOf(entry)
                     pcall(function()
                         card.model:SetUnit("player")
                         if card.model.SetPortraitZoom then card.model:SetPortraitZoom(0) end
@@ -753,7 +755,11 @@ function ns.CreateFinderPage(frame, size)
                     line = entry.talents and L["Talents %s"]:format(ns.Talents.PointsText(entry.talents)) or ""
                 end
                 card.talents:SetText(line)
-                card.description:SetText(entry.description and ("|cffd8c8a0" .. entry.description .. "|r") or "")
+                -- How many comments, then the description.
+                local owner = ns.Share.Owners()[entry.owner]
+                local comments = ns.Comments.Count(owner and owner.sets and owner.sets[entry.id])
+                local talk = comments > 0 and ("|cff66b3ff" .. L["%d comments"]:format(comments) .. "|r  ") or ""
+                card.description:SetText(talk .. (entry.description and ("|cffd8c8a0" .. entry.description .. "|r") or ""))
                 card:Show()
             else
                 card:Hide()
@@ -803,7 +809,27 @@ function ns.CreateFinderPage(frame, size)
         deleteButton:SetShown(withDelete and true or false)
     end
 
+    -- Builds have their own pane (grouped by spec, small talent trees).
+    local buildsPane = ns.CreateBuildsPane(page, size, -30)
+    local function ShowBuilds()
+        for _, region in ipairs({ list, title, info, doll, summary, details, saveButton, needButton, talentsButton, equipButton,
+            deleteButton, browse, backButton, simButton, commentsButton, dpsOnly, saveTalents, count, empty, mineFrame,
+            sortDrop, reverse, viewDrop }) do
+            region:Hide()
+        end
+        buildsPane:Show()
+        buildsPane.Refresh(query)
+    end
+
     function page.Refresh()
+        for _, tab in ipairs(modeTabs) do tab:SetSelected(tab.mode == mode) end
+        buildsPane:SetShown(mode == "builds")
+        if mode == "builds" then
+            search:Show()
+            searchHint:SetShown(query == "" and not search:HasFocus())
+            ShowBuilds()
+            return
+        end
         local entries = Entries()
         wipe(labels)
         local items, picked = {}, nil
@@ -942,7 +968,7 @@ function ns.CreateFinderPage(frame, size)
             if isSets then
                 local rows = Rows()
                 doll:SetLook(current.race, current.sex)
-                doll:SetRows(rows)
+                doll:SetRows(rows, ns.LookOf(current))
                 local text = HaveText(rows)
                 if current.dps and ns.Dps.LooksWrong(current.dps, current.items, current.talents, current.token) then
                     text = text .. "\n|cffff8040" .. L["Reported %d DPS seems wrong. Sim it yourself?"]:format(math.floor(current.dps.value + 0.5)) .. "|r"

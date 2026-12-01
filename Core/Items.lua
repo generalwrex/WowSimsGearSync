@@ -4,6 +4,20 @@ local _, ns = ...
 local L = ns.L
 
 -- The sim's item order (EquipmentSpec.items): 1 = head ... 17 = ranged.
+-- Shirt and tabard: only for looks. Sets keep them apart from their items (the sim has neither),
+-- so they never count in "You have N of M" or go to the sim.
+ns.SHIRT_SLOT, ns.TABARD_SLOT = 4, 19
+
+---What you wear in the shirt and tabard slots: { shirt = itemID, tabard = itemID }.
+function ns.WornLook()
+    return { shirt = GetInventoryItemID("player", 4), tabard = GetInventoryItemID("player", 19) }
+end
+
+---A set's (or shared set's) look: { shirt, tabard }, either may be nil.
+function ns.LookOf(set)
+    return { shirt = set and set.shirt, tabard = set and set.tabard }
+end
+
 ns.SLOTS = {
     INVSLOT_HEAD, INVSLOT_NECK, INVSLOT_SHOULDER, INVSLOT_BACK, INVSLOT_CHEST, INVSLOT_WRIST,
     INVSLOT_HAND, INVSLOT_WAIST, INVSLOT_LEGS, INVSLOT_FEET, INVSLOT_FINGER1, INVSLOT_FINGER2,
