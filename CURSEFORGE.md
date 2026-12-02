@@ -52,4 +52,6 @@ Gear Sync doesn't score gear or guess at upgrades. The sim does that part, Gear 
 
 No other addons needed. Sharing is on from the start (everyone on your faction); pick guild, party or nobody instead anytime. Sets go out through hidden addon messages, never chat.
 
-There's a channel on the [WoWSims Discord](https://discord.gg/N9ZgAMXQ3p) if you want to talk about it.
+## Help and bugs
+
+Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Leave a comment here or open an [issue on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues). `/wsgs errors` shows what went wrong, paste that in.

@@ -419,7 +419,8 @@ end
 
 local LINKS = {
     { L["The simulator"], "https://www.wowsims.com/forever/" },
-    { L["Chat with us (WowSims Discord)"], "https://discord.gg/N9ZgAMXQ3p" },
+    { L["Help and bugs (GitHub)"], "https://github.com/generalwrex/WowSimsGearSync/issues" },
+    { L["Comments (CurseForge)"], "https://www.curseforge.com/wow/addons/wowsims-gear-sync" },
 }
 
 local function CreateSettingsPage(page)
@@ -529,8 +530,11 @@ local function CreateSettingsPage(page)
         button:SetScript("OnClick", function() W.ShowText(link[1], link[2]) end)
         linkY = linkY - 18
     end
-    local linkHint = W.Text(page, "GameFontDisableSmall", L["Click a link to copy it."])
+    local linkHint = W.Text(page, "GameFontDisableSmall",
+        L["Click a link to copy it. Gear Sync isn't made by the WoWSims team: for help, ask on GitHub or CurseForge, not the WoWSims Discord."])
     linkHint:SetPoint("TOPLEFT", x, linkY - 2)
+    linkHint:SetWidth(aboutW)
+    linkY = linkY - 24
 
     Header(L["Commands"], x, linkY - 24)
     local commands = W.Text(page, "GameFontHighlightSmall", table.concat({

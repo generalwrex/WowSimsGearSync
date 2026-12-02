@@ -44,3 +44,7 @@ Finding upgrades stays on the site. Gear Sync never weighs or scores gear.
 `/wsgs` opens it. Also `/wsgs save <name>`, `/wsgs equip <name>`, `/wsgs unequip [name]`, `/wsgs import`, `/wsgs finder`, `/wsgs inspect`, `/wsgs shop`, `/wsgs version`, `/wsgs setup`, `/wsgs tour`, `/wsgs errors`.
 
 No other addons needed. The WowSims Exporter is optional.
+
+## Help and bugs
+
+Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Open an [issue here on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues) or leave a comment on [CurseForge](https://www.curseforge.com/wow/addons/wowsims-gear-sync). `/wsgs errors` shows what went wrong, paste that in.
