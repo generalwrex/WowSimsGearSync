@@ -185,7 +185,7 @@ function Share.SharedSets()
                     dps = set.dps, token = ownerName .. "	" .. id,
                     class = set.class, level = set.level, talents = set.talents, items = set.items,
                     count = set.count, seen = owner.seen, version = owner.version, race = set.race, sex = set.sex,
-                    shirt = set.shirt, tabard = set.tabard, faction = owner.faction })
+                    shirt = set.shirt, tabard = set.tabard, faction = owner.faction, professions = set.professions })
             end
         end
     end
@@ -277,6 +277,16 @@ local function SendSet(name)
         plan.talents or "", #list, Clean(name, 48), ns.VERSION, select(3, UnitRace("player")) or "", UnitSex("player") or "",
         set.shirt or "", set.tabard or "")
     if set.description then net.Send("SD", set.shareId, set.rev, Clean(set.description, 200)) end
+    -- Professions (saved from what you wore), so the sim export carries them: SF|id|rev|Tailoring:126,...
+    if type(set.professions) == "table" and #set.professions > 0 then
+        local parts = {}
+        for i, prof in ipairs(set.professions) do
+            if i > 8 then break end
+            local profName = tostring(prof.name or ""):gsub("[,:|]", "")
+            if profName ~= "" then parts[#parts + 1] = profName .. ":" .. math.floor(tonumber(prof.level) or 0) end
+        end
+        if #parts > 0 then net.Send("SF", set.shareId, set.rev, Clean(table.concat(parts, ","), 200)) end
+    end
     if set.dps then
         net.Send("SP", set.shareId, set.rev, ("%g"):format(set.dps.value), set.dps.source or "typed", set.dps.duration or "", Clean(set.dps.fight or "", 40))
     end
@@ -431,6 +441,19 @@ local function OnSetDescription(sender, f)
         set.description = f[3] and f[3] ~= "" and Clean(f[3], 200) or nil
         Changed()
     end
+end
+
+---A shared set's professions (SF): "Tailoring:126,Enchanting:114".
+local function OnSetProfessions(sender, f)
+    local owner = Owners()[sender]
+    local set = owner and owner.sets[f[1] or ""]
+    if not (set and set.rev == tonumber(f[2])) then return end
+    local list = {}
+    for profName, level in tostring(f[3] or ""):gmatch("([^,:]+):(%d+)") do
+        if #list < 8 then list[#list + 1] = { name = Clean(profName, 30), level = tonumber(level) } end
+    end
+    set.professions = #list > 0 and list or nil
+    Changed()
 end
 
 local function OnSetDps(sender, f)
@@ -697,7 +720,7 @@ ns.OnReady(function()
         isSelfEcho = function(kind, fields)
             local id = fields[1]
             if kind == "SI" then id = (id or ""):match("^(%w+):") end
-            if not id or not (kind == "SH" or kind == "SD" or kind == "SP" or kind == "SI" or kind == "SX") and not (kind == "BH" or kind == "BD" or kind == "BX") then
+            if not id or not (kind == "SH" or kind == "SD" or kind == "SF" or kind == "SP" or kind == "SI" or kind == "SX") and not (kind == "BH" or kind == "BD" or kind == "BX") then
                 return false
             end
             local list = (kind:sub(1, 1) == "S") and ns.Sets.All() or ns.Builds.All()
@@ -727,6 +750,7 @@ ns.OnReady(function()
     Share.net = net
     net.Handle("SH", OnSetHeader)
     net.Handle("SD", OnSetDescription)
+    net.Handle("SF", OnSetProfessions)
     net.Handle("SP", OnSetDps)
     net.Handle("SI", OnSetItems)
     net.Handle("SX", OnSetRemoved)

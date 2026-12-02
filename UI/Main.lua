@@ -246,7 +246,7 @@ local function CreateSetsPage(page)
     end)
     linkButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local simButton = W.Button(page, L["Export"], 61, function()
-        if selectedSet then ns.ExportItems(Sets.All()[selectedSet].items, selectedSet) end
+        if selectedSet then ns.ExportItems(Sets.All()[selectedSet].items, selectedSet, ns.ExportInfoFromPlan(Sets.All()[selectedSet].plan, Sets.All()[selectedSet])) end
     end)
     simButton:SetPoint("LEFT", linkButton, "RIGHT", 6, 0)
     SimTooltip(simButton)
@@ -345,7 +345,7 @@ local function CreateImportPage(page)
     end)
     needButton:SetPoint("TOPLEFT", readButton, "BOTTOMLEFT", 0, -6)
     local simButton = W.Button(page, L["Export"], 97, function()
-        if imported then ns.ExportItems(imported.items, imported.name) end
+        if imported then ns.ExportItems(imported.items, imported.name, ns.ExportInfoFromPlan(imported.plan)) end
     end)
     simButton:SetPoint("LEFT", needButton, "RIGHT", 6, 0)
     SimTooltip(simButton)

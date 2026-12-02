@@ -23,17 +23,29 @@ local function ExportWorn()
     exporter:CreateWindow(true, false)
 end
 
----Open the exporter with a set's gear on your character.
+---What a plan from wowsims.com says about the character, for the export (race, talents, professions).
+---set (optional): its saved professions are used when the plan has none.
+function ns.ExportInfoFromPlan(plan, set)
+    local saved = type(set) == "table" and type(set.professions) == "table" and #set.professions > 0 and set.professions or nil
+    if type(plan) ~= "table" then return saved and { professions = saved } or nil end
+    local professions = plan.professions
+    if not (type(professions) == "table" and #professions > 0) then professions = saved end
+    return { race = plan.race, talents = plan.talents, professions = professions }
+end
+
+---Open the exporter with a set's gear on your character, or on the set owner's character when info
+---says who (name, level, race, faction, talents, professions: only what's given replaces yours).
 ---@param items table<integer, table> slotId -> { id, enchant, gems, link }
 ---@param label string the set's name, for messages
-function ns.ExportItems(items, label)
+---@param info table|nil
+function ns.ExportItems(items, label, info)
     local exporter = ns.Exporter()
     if not exporter then
         ExportWorn()
         return
     end
     if type(exporter.ExportGear) == "function" then
-        if exporter:ExportGear(items) == false then
+        if exporter:ExportGear(items, info) == false then
             ns.Print(L["The WowSims Exporter doesn't support your class yet."], true)
         end
         return

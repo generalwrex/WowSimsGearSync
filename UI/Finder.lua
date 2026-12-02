@@ -468,7 +468,16 @@ function ns.CreateFinderPage(frame, size)
     equipButton:SetPoint("LEFT", talentsButton, "RIGHT", 6, 0)
     -- Check a reported DPS yourself: the exporter opens with you wearing this set, to paste into the sim.
     local simButton = W.Button(page, L["Sim it myself"], 75, function()
-        if current and current.items then ns.ExportItems(current.items, current.name) end
+        if not (current and current.items) then return end
+        local info
+        if current.mine then
+            info = ns.ExportInfoFromPlan(current.ownSet and current.ownSet.plan, current.ownSet)
+        else
+            -- Someone else's set: the sim gets their character (level, race, talents), not yours.
+            info = { name = current.owner, level = current.level, race = current.race,
+                faction = current.faction, talents = current.talents, professions = current.professions }
+        end
+        ns.ExportItems(current.items, current.name, info)
     end)
     simButton:SetPoint("LEFT", equipButton, "RIGHT", 6, 0)
     simButton:SetScript("OnEnter", function(self)

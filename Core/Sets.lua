@@ -55,6 +55,23 @@ end
 
 ---Save what's worn now as a set, replacing one of the same name.
 ---@return string|nil name
+---Your professions now: { { name = "Tailoring", level = 126 }, ... } (primary and secondary).
+function ns.MyProfessions()
+    local list = {}
+    if not (GetProfessions and GetProfessionInfo) then return list end
+    local indexes = { GetProfessions() }
+    for i = 1, 6 do
+        local index = indexes[i]
+        if index then
+            local ok, name, _, level = pcall(GetProfessionInfo, index)
+            if ok and type(name) == "string" and name ~= "" then
+                list[#list + 1] = { name = name, level = tonumber(level) or 0 }
+            end
+        end
+    end
+    return list
+end
+
 function Sets.SaveWorn(name, description, private)
     name = CleanName(name)
     if not name then return nil end
@@ -71,7 +88,8 @@ function Sets.SaveWorn(name, description, private)
     local old = Sets.All()[name]
     local look = ns.WornLook()
     Sets.All()[name] = { saved = time(), source = "worn", items = items, description = CleanDescription(description),
-        plan = ns.Plan and ns.Plan.Mine() or nil, shareId = old and old.shareId, shirt = look.shirt, tabard = look.tabard }
+        plan = ns.Plan and ns.Plan.Mine() or nil, shareId = old and old.shareId, shirt = look.shirt, tabard = look.tabard,
+        professions = ns.MyProfessions() }
     if private == nil then private = old and old.private end
     Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
