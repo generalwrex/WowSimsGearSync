@@ -1,5 +1,10 @@
 # WoWSims Gear Sync
 
+## 0.5.1
+
+- Sets you save from what you're wearing now remember your professions, and they're shared with the set.
+- Sim it myself on someone else's set sends their character to the WowSims Exporter (name, level, race, talents, professions) instead of yours. This needs a newer WowSims Exporter; with the current one it works like before.
+
 ## 0.5.0
 
 First release. This is the in-game side of wowsims.com for WoW Forever.

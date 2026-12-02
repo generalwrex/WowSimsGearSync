@@ -2,7 +2,7 @@
 ## Title: WoWSims Gear Sync
 ## Notes: Save, compare and equip gear sets, bring what you planned on wowsims.com into the game, and share sets and talent builds with other players.
 ## Author: generalwrex(Natop)
-## Version: 0.5.0
+## Version: 0.5.1
 ## SavedVariables: WowSimsGearSyncDB
 ## IconTexture: Interface\AddOns\WowSimsGearSync\Media\Logo
 ## Category: Inventory
