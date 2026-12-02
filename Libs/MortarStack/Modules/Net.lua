@@ -25,13 +25,28 @@
 --       onSelfEcho = function(sender) end,                 -- optional: learned how your name comes back
 --       myNames = function() return { "First Surname" } end, -- optional extra names that are you
 --       onReady = function() end,              -- after login settles and the channel is joined
+--       onSend = function(text, kind, onlyTo) end,          -- optional: a copy of each message queued
+--                                                           -- for everyone (to relay it another way)
+--       sendTo = function(target, text, kind) end,          -- optional: return true when it delivered a
+--                                                           -- message for one player another way (no whisper)
+--       bnet = function() return db.shareBNet end,          -- optional: Battle.net friends relay (below)
+--       bnetAnyFaction = true,                              -- optional: relay to/from the other faction too
 --   })
 --   net.Handle("H", function(sender, fields, source) end)
 --   net.Send("H", a, b, c)      net.SendTo(name, "Q", a)      net.Start()   -- at login
 --
 -- With the same prefix and kinds, the text on the wire is exactly what Scrollkeeper 1.4 sends.
+--
+-- Battle.net relay (opts.bnet): guild, group and the hidden channel only reach your own realm
+-- group. With bnet on, what's sent for everyone (net.Send without onlyTo) also goes to online
+-- Battle.net friends playing this same game on your faction, packed up to ~4000 bytes with
+-- BNSendGameData under the same prefix; theirs arrives with source "BNET". Messages for one
+-- player who reached you that way (net.SendTo, net.Whisper) go back over Battle.net instead of
+-- a whisper. net.Direct(source) is true for "WHISPER" and "BNET" (sent to you alone).
+-- opts.bnetAnyFaction (true or a function) includes friends on the other faction, both ways;
+-- net.bnetFactionOf[sender] says which faction a Battle.net sender is on.
 
-local Net = MortarStack:Define("Net", 1)
+local Net = MortarStack:Define("Net", 4)
 if not Net then return end
 
 local SEND_INTERVAL = 0.25
@@ -41,6 +56,13 @@ local MAX_LENGTH = 250            -- the game allows 255 bytes per message
 local LOG_MAX = 100
 local THROTTLED = { [3] = true, [8] = true }
 local WHISPER_BLOCK = 600         -- seconds an unreachable name gets no addon whispers
+local BNET_MAX_BYTES = 4000       -- BNSendGameData takes up to 4078
+local BNET_TICK = 0.5             -- one packed send to each friend every half second at most
+local BNET_MAX_QUEUE = 300
+local BNET_REMEMBER = 600         -- a Battle.net sender is answered that way for 10 minutes
+
+---Sent to you alone: an addon whisper or a Battle.net friend's message.
+function Net.Direct(source) return source == "WHISPER" or source == "BNET" end
 
 function Net.New(opts)
     assert(type(opts) == "table" and type(opts.prefix) == "string", "Net.New needs a prefix")
@@ -70,6 +92,7 @@ function Net.New(opts)
         return ok and yes and true or false
     end
 
+    net.Direct = Net.Direct
     local budget, budgetAt = BUDGET_MAX, 0
     local nextSendAt = 0
     local queue = {}
@@ -123,7 +146,7 @@ function Net.New(opts)
     ------------------------------------------------------------------------
 
     ---net.Handle("H", function(sender, fields, source) end). source is "GUILD", "PARTY", "RAID",
-    ---"INSTANCE_CHAT", "CHANNEL" or "WHISPER".
+    ---"INSTANCE_CHAT", "CHANNEL", "WHISPER" or "BNET".
     function net.Handle(kind, fn)
         handlers[kind] = handlers[kind] or {}
         table.insert(handlers[kind], fn)
@@ -241,6 +264,8 @@ function Net.New(opts)
     end
     net.Destinations = Destinations
 
+    local BNetQueue, BNetSendTo   -- the Battle.net relay, below
+
     local function Join(kind, ...)
         local parts = { kind }
         for i = 1, select("#", ...) do
@@ -259,6 +284,8 @@ function Net.New(opts)
             Print("internal: message too long, not sent (" .. kind .. ")")
             return
         end
+        if opts.onSend then Quietly("net onSend", opts.onSend, text, kind, net.onlyTo) end
+        if not net.onlyTo then BNetQueue(text) end
         local only = net.onlyTo and { { net.onlyTo } } or nil
         local key = kind .. "|" .. tostring((select(1, ...)) or "") .. (net.onlyTo and ("@" .. net.onlyTo) or "")
         local priority = PRIORITY[kind] or 3
@@ -302,11 +329,21 @@ function Net.New(opts)
         end)
     end
 
+    ---opts.sendTo can take a message for one player (another route); true = done, no whisper.
+    local function SentAnotherWay(target, text, kind)
+        if opts.sendTo then
+            local ok, done = pcall(opts.sendTo, target, text, kind)
+            if ok and done == true then return true end
+        end
+        return BNetSendTo(target, text) == true
+    end
+
     ---Queue a message for one player (a whisper), sent with the rest of the queue and its budget.
     function net.SendTo(target, kind, ...)
         if not (Enabled() and target) then return end
         local text = Join(kind, ...)
         if #text > MAX_LENGTH then return end
+        if SentAnotherWay(target, text, kind) then return end
         queue[#queue + 1] = { key = kind .. "|" .. text .. "@" .. target, text = text, priority = PRIORITY[kind] or 3,
             only = { { "WHISPER", target } } }
     end
@@ -326,6 +363,7 @@ function Net.New(opts)
         if not (Enabled() and target and C_ChatInfo) or InCombat() then return end
         local text = Join(kind, ...)
         if #text > MAX_LENGTH then return end
+        if SentAnotherWay(target, text, kind) then return end
         if CantReach(target) then return end
         budget = budget - 1
         NoteWhisper(target)
@@ -481,6 +519,124 @@ function Net.New(opts)
     end
 
     ------------------------------------------------------------------------
+    -- Battle.net friends relay (opts.bnet)
+    ------------------------------------------------------------------------
+
+    local bnQueue, bnQueued = {}, {}   -- texts waiting, in order; text -> true (same text sent once)
+    local bnAccountOf = {}             -- "Name-Realm" -> { id = gameAccountID, at = time() }
+    net.bnetStats = { sent = 0, received = 0, friends = 0 }
+    net.bnetFactionOf = {}             -- "Name-Realm" -> "Horde"/"Alliance", for senders heard over Battle.net
+
+    local function Secret(value) return issecretvalue ~= nil and value ~= nil and issecretvalue(value) or false end
+    local function BNetOn()
+        if not (opts.bnet and BNSendGameData and C_BattleNet and Enabled()) then return false end
+        if opts.bnet == true then return true end
+        local ok, yes = pcall(opts.bnet)
+        return ok and yes and true or false
+    end
+    net.BNetOn = BNetOn
+
+    ---"Name-Realm" the way the channel names a player (realm without spaces).
+    local function BNetName(info)
+        local name, realm = info.characterName, info.realmName
+        if type(name) ~= "string" or Secret(name) or name == "" then return nil end
+        if type(realm) ~= "string" or Secret(realm) or realm == "" then return name end
+        return name .. "-" .. realm:gsub("%s", "")
+    end
+
+    ---opts.bnetAnyFaction (true or a function): friends on the other faction too. Off by default:
+    ---an addon that shares players' own text keeps it on their faction.
+    local function AnyFaction()
+        local any = opts.bnetAnyFaction
+        if type(any) == "function" then
+            local ok, yes = pcall(any)
+            return ok and yes and true or false
+        end
+        return any == true
+    end
+
+    ---A friend's game account we share with: online, in WoW, this same game, our faction (or any
+    ---faction with bnetAnyFaction).
+    local function Usable(info)
+        if not (type(info) == "table" and info.isOnline and info.gameAccountID) then return false end
+        if info.clientProgram ~= (BNET_CLIENT_WOW or "WoW") then return false end
+        if info.isInCurrentRegion == false then return false end
+        if WOW_PROJECT_ID and type(info.wowProjectID) == "number" and info.wowProjectID ~= WOW_PROJECT_ID then return false end
+        local faction = info.factionName
+        if type(faction) ~= "string" or Secret(faction) then return false end
+        return AnyFaction() or faction == (UnitFactionGroup and UnitFactionGroup("player"))
+    end
+
+    ---Online Battle.net friends' game accounts we share with: { { id = gameAccountID, name } }.
+    function net.BNetFriends()
+        local list = {}
+        if not (BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendNumGameAccounts) then return list end
+        for i = 1, (BNGetNumFriends()) or 0 do
+            for j = 1, (C_BattleNet.GetFriendNumGameAccounts(i) or 0) do
+                local info = C_BattleNet.GetFriendGameAccountInfo(i, j)
+                if Usable(info) then list[#list + 1] = { id = info.gameAccountID, name = BNetName(info), faction = info.factionName } end
+            end
+        end
+        net.bnetStats.friends = #list
+        return list
+    end
+
+    local function BNetSend(id, text, kind, who)
+        local ok = pcall(BNSendGameData, id, net.PREFIX, text)
+        if ok then net.bnetStats.sent = net.bnetStats.sent + 1 end
+        net.Log({ dir = "out", kind = kind, where = "BNET", who = who, size = #text, result = tostring(ok) })
+    end
+
+    BNetQueue = function(text)
+        if bnQueued[text] or #bnQueue >= BNET_MAX_QUEUE or not BNetOn() then return end
+        bnQueue[#bnQueue + 1] = text
+        bnQueued[text] = true
+    end
+
+    BNetSendTo = function(target, text)
+        local known = bnAccountOf[target]
+        if not (known and time() - known.at < BNET_REMEMBER and BNetOn()) then return false end
+        local info = C_BattleNet.GetGameAccountInfoByID and C_BattleNet.GetGameAccountInfoByID(known.id)
+        if not Usable(info) then return false end
+        BNetSend(known.id, text, text:match("^[^|]+"), target)
+        return true
+    end
+
+    local function BNetTick()
+        if #bnQueue == 0 then return end
+        if not BNetOn() then bnQueue, bnQueued = {}, {} return end
+        if InCombat() then return end
+        local friends = net.BNetFriends()
+        if #friends == 0 then bnQueue, bnQueued = {}, {} return end
+        local parts, length = {}, 2
+        while bnQueue[1] and (#parts == 0 or length + 1 + #bnQueue[1] <= BNET_MAX_BYTES) do
+            local text = table.remove(bnQueue, 1)
+            bnQueued[text] = nil
+            parts[#parts + 1] = text
+            length = length + 1 + #text
+        end
+        local text = #parts == 1 and parts[1] or ("M" .. PACK_SEP .. table.concat(parts, PACK_SEP))
+        local kind = #parts == 1 and text:match("^[^|]+") or "M"
+        for _, friend in ipairs(friends) do BNetSend(friend.id, text, kind, friend.name) end
+    end
+    net.BNetTick = BNetTick
+
+    ---A message from a Battle.net friend: handled as if heard on the channel, source "BNET".
+    local function OnGameData(prefix, text, _, senderID)
+        if prefix ~= net.PREFIX or type(text) ~= "string" or Secret(text) or senderID == nil or Secret(senderID) then return end
+        if not BNetOn() then return end
+        local info = C_BattleNet.GetGameAccountInfoByID and C_BattleNet.GetGameAccountInfoByID(senderID)
+        if not Usable(info) then return end
+        local sender = BNetName(info)
+        if not sender then return end
+        bnAccountOf[sender] = { id = senderID, at = time() }
+        net.bnetFactionOf[sender] = info.factionName
+        net.bnetStats.received = net.bnetStats.received + 1
+        OnAddonMessage(prefix, text, "BNET", sender)
+    end
+    net.OnGameData = OnGameData
+
+    ------------------------------------------------------------------------
     -- Start up (call once, after the saved variables are loaded)
     ------------------------------------------------------------------------
 
@@ -490,9 +646,17 @@ function Net.New(opts)
         started = true
         local frame = CreateFrame("Frame")
         frame:RegisterEvent("CHAT_MSG_ADDON")
-        frame:SetScript("OnEvent", function(_, _, prefix, text, source, sender)
+        if opts.bnet then frame:RegisterEvent("BN_CHAT_MSG_ADDON") end
+        frame:SetScript("OnEvent", function(_, event, prefix, text, source, sender)
+            if event == "BN_CHAT_MSG_ADDON" then
+                Safely("bnet message", OnGameData, prefix, text, source, sender)
+                return
+            end
             Safely("addon message", OnAddonMessage, prefix, text, source, sender)
         end)
+        if opts.bnet and C_Timer and C_Timer.NewTicker then
+            C_Timer.NewTicker(BNET_TICK, function() Safely("bnet send", BNetTick) end)
+        end
         if not (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) then return end
         C_ChatInfo.RegisterAddonMessagePrefix(net.PREFIX)
         C_Timer.NewTicker(SEND_INTERVAL, function() Safely("send", SendNext) end)

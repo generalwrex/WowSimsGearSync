@@ -150,7 +150,8 @@ function W.Header(parent, text, width)
 end
 
 ---A folder tab (the options window's). tab:SetSelected(on) switches its look.
-function W.Tab(parent, text, onClick)
+---panel: the frame (or line) the tab stands on, so flat themes can join the tab to it.
+function W.Tab(parent, text, onClick, panel)
     local tab = CreateFrame("Button", nil, parent)
     tab:SetHeight(24)
     local function Piece(file, coordLeft, coordRight, width)
@@ -199,7 +200,8 @@ function W.Tab(parent, text, onClick)
         if ns.Theme then ns.Theme.RefreshTab(tab) end
     end
     if ns.Theme then
-        ns.Theme.Tab(tab, { art = { off[1], off[2], off[3], on[1], on[2], on[3] }, selected = function() return isSelected end })
+        ns.Theme.Tab(tab, { art = { off[1], off[2], off[3], on[1], on[2], on[3] }, selected = function() return isSelected end,
+            panel = panel })
     end
     tab:SetSelected(false)
     return tab
@@ -398,23 +400,48 @@ function W.Dropdown(parent, width, options, get, set)
     function button:Update()
         button:SetText(TextOf(get()))
     end
-    for i, option in ipairs(options) do
-        local row = CreateFrame("Button", nil, menu)
-        row:SetSize(width - 10, 20)
-        row:SetPoint("TOPLEFT", 5, -5 - (i - 1) * 20)
-        local text = W.Text(row, "GameFontHighlightSmall", option.text)
-        text:SetPoint("LEFT", 6, 0)
-        row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        row:SetScript("OnClick", function()
-            menu:Hide()
-            ns.Safely("dropdown", set, option.value)
-            button:Update()
-        end)
-        row.value = option.value
+    local rows = {}
+    ---Swap the choices (for lists that change, like your gear sets).
+    function button:SetOptions(newOptions)
+        options = newOptions or {}
+        for i, option in ipairs(options) do
+            local row = rows[i]
+            if not row then
+                row = CreateFrame("Button", nil, menu)
+                row:SetSize(width - 10, 20)
+                row:SetPoint("TOPLEFT", 5, -5 - (i - 1) * 20)
+                row.text = W.Text(row, "GameFontHighlightSmall")
+                row.text:SetPoint("LEFT", 6, 0)
+                row.text:SetPoint("RIGHT", -4, 0)
+                row.text:SetJustifyH("LEFT")
+                row.text:SetWordWrap(false)
+                row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+                row:SetScript("OnClick", function(self)
+                    menu:Hide()
+                    ns.Safely("dropdown", set, self.value)
+                    button:Update()
+                end)
+                row:SetScript("OnEnter", function(self)
+                    if not self.tip then return end
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:SetText(self.label or "")
+                    GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+                    GameTooltip:Show()
+                end)
+                row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+                rows[i] = row
+            end
+            row.text:SetText(option.text)
+            row.value, row.label, row.tip = option.value, option.text, option.tip
+            row:Show()
+        end
+        for i = #options + 1, #rows do rows[i]:Hide() end
+        menu:SetSize(width, math.max(1, #options) * 20 + 10)
+        button:Update()
     end
+    button:SetOptions(options)
     button:SetScript("OnClick", function() menu:SetShown(not menu:IsShown()) end)
     button:SetScript("OnHide", function() menu:Hide() end)
     button.menu = menu
-    button:Update()
     return button
 end

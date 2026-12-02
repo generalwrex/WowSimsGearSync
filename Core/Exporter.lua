@@ -1,4 +1,4 @@
--- Working with the WowSims exporter when it's installed (never required). Gear Sync never exports
+-- Working with the WowSims Exporter when it's installed (never required). Gear Sync never exports
 -- anything itself: "Export" opens the exporter's own window with your character wearing the set
 -- (nothing gets equipped), ready to paste into wowsims.com. An exporter without that ("ExportGear")
 -- gets the old way: the set goes on, then the exporter exports what you wear.
@@ -17,7 +17,7 @@ end
 local function ExportWorn()
     local exporter = ns.Exporter()
     if not exporter then
-        ns.Print(L["Install the WowSims exporter to send gear to the sim from here."], true)
+        ns.Print(L["Install the WowSims Exporter to send gear to the sim from here."], true)
         return
     end
     exporter:CreateWindow(true, false)
@@ -34,7 +34,7 @@ function ns.ExportItems(items, label)
     end
     if type(exporter.ExportGear) == "function" then
         if exporter:ExportGear(items) == false then
-            ns.Print(L["The exporter doesn't support your class yet."], true)
+            ns.Print(L["The WowSims Exporter doesn't support your class yet."], true)
         end
         return
     end

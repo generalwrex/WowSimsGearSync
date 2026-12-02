@@ -6,7 +6,7 @@ local _, ns = ...
 local L = ns.L
 local W = ns.W
 
-local WIDTH, HEIGHT = 460, 400
+local WIDTH, HEIGHT = 480, 520
 local frame, steps, stepIndex, back, nextButton, stepText
 
 local function Text(parent, font, text, y, width)
@@ -24,10 +24,30 @@ local function Check(parent, text, y, get, set)
     return check
 end
 
+-- A choice with a gray line under it saying what it does. Returns the check and the next y.
+local NOTE_W = WIDTH - 60 - 28
+local function Choice(parent, text, note, y, get, set)
+    local check = Check(parent, text, y, get, set)
+    local line = W.Text(parent, "GameFontDisableSmall", note)
+    line:SetPoint("TOPLEFT", 28, y - 22)
+    line:SetWidth(NOTE_W)
+    line:SetJustifyH("LEFT")
+    local height = line.GetStringHeight and line:GetStringHeight() or 12
+    if type(height) ~= "number" or height < 12 then height = 12 end
+    return check, y - 22 - height - 8
+end
+
 -- Who your sets and builds go to (the same choices as My sharing).
 local SCOPES = { "none", "everyone", "guildparty", "guild", "party" }
 local SCOPE_TEXT = { none = L["Nobody (keep them on this computer)"], everyone = L["Everyone on my faction"],
     guildparty = L["My guild and party"], guild = L["My guild only"], party = L["My party only"] }
+local SCOPE_NOTE = {
+    none = L["Your sets and builds stay on this computer. You can still look at what others share."],
+    everyone = L["Any Gear Sync player of your class on your faction sees them in their Gear Finder."],
+    guildparty = L["Only your guild, plus whoever you're grouped with."],
+    guild = L["Only your guild."],
+    party = L["Only the people in your party or raid."],
+}
 
 local function Scope() return ns.db.share and ns.Share.Scope() or "none" end
 
@@ -63,50 +83,56 @@ local function BuildSteps(holder)
         Text(page, "GameFontNormalLarge", L["Sharing"], 0)
         Text(page, "GameFontHighlightSmall", L["Share my gear sets and talent builds with:"], -28)
         local checks = {}
-        for i, choice in ipairs(SCOPES) do
-            local check = Check(page, SCOPE_TEXT[choice], -46 - (i - 1) * 24, function() return Scope() == choice end, function()
+        local y = -46
+        for _, choice in ipairs(SCOPES) do
+            local check
+            check, y = Choice(page, SCOPE_TEXT[choice], SCOPE_NOTE[choice], y, function() return Scope() == choice end, function()
                 SetScope(choice)
                 for _, other in ipairs(checks) do other:SetChecked(Scope() == other.choice) end
             end)
             check.choice = choice
             table.insert(checks, check)
         end
-        Check(page, L["Find what others share (Gear Finder)"], -180, function() return ns.db.finder end, function(value)
-            ns.db.finder = value
-            if ns.Share.net then ns.Share.net.UpdateChannel() end
-        end)
-        Text(page, "GameFontDisableSmall", L["Sharing goes through hidden addon messages, never chat, and only to your own faction. You can keep any one set to yourself later."], -210)
+        y = y - 6
+        local _
+        _, y = Choice(page, L["Find what others share (Gear Finder)"],
+            L["Shows other players' sets and builds in the Gear Finder. Off: nothing is received at all."], y,
+            function() return ns.db.finder end, function(value)
+                ns.db.finder = value
+                if ns.Share.net then ns.Share.net.UpdateChannel() end
+            end)
+        Text(page, "GameFontDisableSmall", L["Sharing goes through hidden addon messages, never chat, and only to your own faction. You can keep any one set to yourself later."], y - 4)
     end)
 
     Step(function(page)
         Text(page, "GameFontNormalLarge", L["Gear sets"], 0)
-        local y = -30
+        local y, _ = -30, nil
         if ns.EM.Available() then
-            Check(page, L["Keep my sets in the Equipment Manager"], y, function() return ns.db.equipManager ~= false end, function(value)
-                ns.db.equipManager = value
-            end)
-            Text(page, "GameFontDisableSmall", L["Fast swaps, and you can put a set on an action bar."], y - 24)
-            y = y - 54
+            _, y = Choice(page, L["Keep my sets in the Equipment Manager"], L["Fast swaps, and you can put a set on an action bar."], y,
+                function() return ns.db.equipManager ~= false end, function(value) ns.db.equipManager = value end)
         end
-        Check(page, L["Button on the character window"], y, function() return ns.db.charButton end, function(value)
-            ns.db.charButton = value
-            ns.UpdateCharButton()
-        end)
-        Check(page, L["Minimap button"], y - 24, function() return ns.db.minimap.show end, function(value)
-            ns.db.minimap.show = value
-            ns.UpdateMinimapButton()
-        end)
-        Check(page, L["Point out missing enchants and sockets"], y - 48, function() return ns.db.checkGear end, function(value)
-            ns.db.checkGear = value
-        end)
-        Check(page, L["Show tabards"], y - 72, function() return ns.db.showTabard ~= false end, function(value)
-            ns.db.showTabard = value
-        end)
+        _, y = Choice(page, L["Button on the character window"], L["A Gear Sync button on your character sheet that opens this window."], y,
+            function() return ns.db.charButton end, function(value)
+                ns.db.charButton = value
+                ns.UpdateCharButton()
+            end)
+        _, y = Choice(page, L["Minimap button"], L["Click it to open Gear Sync, right-click for Settings, drag it around the edge."], y,
+            function() return ns.db.minimap.show end, function(value)
+                ns.db.minimap.show = value
+                ns.UpdateMinimapButton()
+            end)
+        _, y = Choice(page, L["Point out missing enchants and sockets"], L["A note when something you wear has no enchant or an empty socket."], y,
+            function() return ns.db.checkGear end, function(value) ns.db.checkGear = value end)
+        _, y = Choice(page, L["Show tabards"], L["Tabards on the paper dolls and models. Shirts always show."], y,
+            function() return ns.db.showTabard ~= false end, function(value) ns.db.showTabard = value end)
+        Choice(page, L["Shopping list at the Auction House"], L["Opens beside the Auction House: a set's missing pieces you can buy and its consumables. Click one to search for it."], y,
+            function() return ns.db.ahList ~= false end, function(value) ns.db.ahList = value end)
     end)
 
     if ns.Theme then
         Step(function(page)
             Text(page, "GameFontNormalLarge", L["Look"], 0)
+            Text(page, "GameFontDisableSmall", L["How Gear Sync's windows look. Classic uses the game's own frames; the others are flat, darker panels. It changes right away, so try them."], -150)
             local checks = {}
             for i, info in ipairs(ns.Theme.THEMES) do
                 local key = info[1]

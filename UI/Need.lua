@@ -129,7 +129,7 @@ local function Fill()
             end)
             row:SetScript("OnLeave", function() GameTooltip:Hide() end)
             row:SetScript("OnClick", function(self)
-                if self.link and IsShiftKeyDown() and ChatEdit_InsertLink then ChatEdit_InsertLink(self.link) end
+                if self.link and IsShiftKeyDown() then ns.ChatInsert(self.link) end
             end)
             rows[i] = row
         end

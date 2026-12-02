@@ -20,6 +20,7 @@ local DEFAULTS = {
     theme = "classic",  -- Classic, Dark, Darker classic (dusk) or Modern (MortarStack's Theme)
     equipManager = true, -- keep each set in the game's Equipment Manager (fast swaps, action bars)
     showTabard = true,  -- tabards on the paper dolls and models (shirts always show)
+    ahList = true,      -- the shopping list beside the Auction House
 }
 
 ---Print a message with the addon's chat prefix. Errors always print; the rest follows the setting.
@@ -28,6 +29,25 @@ local DEFAULTS = {
 function ns.Print(message, always)
     if not always and ns.db and not ns.db.chat then return end
     DEFAULT_CHAT_FRAME:AddMessage("|cffFFFF00WoWSims Gear Sync|r: " .. message)
+end
+
+---Put text (a link) into the chat box, only if it's already open. Never opens chat or moves the
+---focus: calling the game's chat code (ChatFrame_OpenChat, ChatEdit_InsertLink) from an addon
+---taints the chat box, and then the game errors when you send (secret values in the header).
+---@return boolean inserted
+local Core = MortarStack and MortarStack:Has("Core") and MortarStack:Get("Core")
+
+function ns.ChatInsert(text)
+    if Core and Core.ChatInsert(text) then return true end
+    if not Core then
+        local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
+        if box and box.Insert and box:IsVisible() then
+            box:Insert(text)
+            return true
+        end
+    end
+    ns.Print(ns.L["Open the chat box first (Enter), then click again."], true)
+    return false
 end
 
 ---Run fn, keeping the last errors in the saved variables instead of breaking the caller.
@@ -66,7 +86,14 @@ end
 ---"First Surname-Realm", for per-character saved data.
 ---@return string
 function ns.CharacterKey()
-    return ns.PlayerFullName() .. "-" .. (GetRealmName() or "")
+    -- Forever's GetRealmName() is sometimes empty: MortarStack Core keeps the last good one per
+    -- character (in db.realmOf), or that character's sets would look gone until it comes back.
+    local name = ns.PlayerFullName()
+    if Core then
+        if ns.db then Core.UseSaved(ns.db) end
+        return name .. "-" .. Core.Realm()
+    end
+    return name .. "-" .. (GetRealmName and GetRealmName() or "")
 end
 
 ---The addon channel for your current group, or nil when you're not in one.

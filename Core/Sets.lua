@@ -48,6 +48,11 @@ local function CleanDescription(text)
     return text:sub(1, DESCRIPTION_MAX)
 end
 
+-- The shopping list (if it's open) shows a set picker and its contents: redraw it.
+local function ListsChanged()
+    if ns.RefreshShopping then ns.RefreshShopping() end
+end
+
 ---Save what's worn now as a set, replacing one of the same name.
 ---@return string|nil name
 function Sets.SaveWorn(name, description, private)
@@ -73,6 +78,7 @@ function Sets.SaveWorn(name, description, private)
     if ns.Share then ns.Share.SetChanged(name) end
     -- What you wear is the set: its Equipment Manager set can be saved right away.
     if ns.EM then ns.Safely("equipment set", ns.EM.SaveWorn, name) end
+    ListsChanged()
     return name
 end
 
@@ -97,6 +103,7 @@ function Sets.SaveItems(name, items, source, description, plan, private)
     Sets.All()[name].private = private and true or nil
     ns.Print((replaced and L["Replaced \"%s\" (%d items)."] or L["Saved \"%s\" (%d items)."]):format(name, count))
     if ns.Share then ns.Share.SetChanged(name) end
+    ListsChanged()
     return name
 end
 
@@ -107,6 +114,7 @@ function Sets.Delete(name)
         ns.Print(L["Deleted \"%s\"."]:format(name))
         if ns.Share then ns.Share.SetRemoved(set) end
         if ns.EM then ns.Safely("equipment set", ns.EM.Delete, name) end
+        ListsChanged()
     end
 end
 
@@ -158,7 +166,9 @@ function Sets.Edit(old, new, description, private)
     if new ~= old then
         all[new], all[old] = set, nil
         if ns.EM then ns.Safely("equipment set", ns.EM.Rename, old, new) end
+        if ns.db.shopSet == old then ns.db.shopSet = new end
     end
+    ListsChanged()
     if ns.Share then ns.Share.SetChanged(new) end
     return new
 end

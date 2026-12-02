@@ -109,7 +109,7 @@ local function CreateSlot(doll, slotName)
     button:SetScript("OnClick", function(self)
         if self.hyperlink and IsModifiedClick and IsModifiedClick("CHATLINK") then
             local link = self.fullLink or select(2, ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(self.hyperlink))
-            if link then ChatEdit_InsertLink(link) end
+            if link then ns.ChatInsert(link) end
         end
     end)
     return button

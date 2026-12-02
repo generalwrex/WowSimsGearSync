@@ -6,8 +6,11 @@ First release. This is the in-game side of wowsims.com for WoW Forever.
 
 - Save what you're wearing as gear sets and equip them in one click (works with the Equipment Manager too).
 - Paste a plan from wowsims.com and see what you already have, what you still need, and equip what's in your bags.
-- Share your sets and talent builds with other Gear Sync players on your faction, if you want to (off by default). Browse theirs in the Gear Finder, see how much of a set you already own, and leave comments.
-- Builds tab shows shared talent builds grouped by spec, next to your own talents. Learn only spends unspent points, it never resets anything.
+- Share your sets and talent builds with other Gear Sync players on your faction (on from the start, to everyone; you can pick guild, party or nobody instead). Browse theirs in the Gear Finder, see how much of a set you already own, and leave comments.
+- Battle.net friends on any realm or faction get your shared sets too, and you get theirs.
+- Builds tab shows shared talent builds as cards or a list, grouped by spec, next to your own talents. Learn only spends unspent points, it never resets anything.
+- Shopping list next to the Auction House: the bind-on-equip pieces you're missing from a set, plus the consumables from its plan. Click one to search for it.
 - Setup the first time you open it, a quick tour, themes, and a minimap button.
+- One note in chat when a newer Gear Sync is out.
 
 Working out upgrades stays on wowsims.com. This addon just saves, shows and equips gear.

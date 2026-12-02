@@ -26,8 +26,11 @@
 --   theme.AddHoliday(key, name, tip, months, bg, bar, accent, text, order), theme.Login()
 --
 -- Every themed part is remembered (weakly), so switching themes changes everything at once.
+-- Opt-outs: control.msNoSquare = true keeps one button or box as it is; frame.msNoTheme = true
+-- keeps a frame and everything inside it (things placed on the game's own windows). Multi-line
+-- edit boxes are never squared.
 
-local Theme = MortarStack:Define("Theme", 1)
+local Theme = MortarStack:Define("Theme", 5)
 if not Theme then return end
 
 local function BasePalettes()
@@ -310,7 +313,11 @@ function Theme.New(opts)
     local function Squarable(control)
         if rawget(control, "msNoSquare") or not control.GetObjectType then return false end
         local kind = control:GetObjectType()
-        if kind == "EditBox" then return rawget(control, "msSquare") ~= nil or control:GetNumRegions() > 0 end
+        if kind == "EditBox" then
+            -- A multi-line box is one text line tall: squared, it shows as a thin line.
+            if control.IsMultiLine and control:IsMultiLine() then return false end
+            return rawget(control, "msSquare") ~= nil or control:GetNumRegions() > 0
+        end
         if kind ~= "Button" then return false end
         if rawget(control, "LeftActive") or rawget(control, "LeftDisabled") or rawget(control, "Icon") or rawget(control, "icon") then return false end
         if tabs[control] then return false end
@@ -412,8 +419,9 @@ function Theme.New(opts)
         depth = depth or 0
         if depth > 8 or not (frame and frame.GetChildren) then return end
         for _, child in ipairs({ frame:GetChildren() }) do
-            if type(child) == "table" then
-                SkinControl(child, sq)
+            -- One child at a time: a secret value on one (Forever) must not stop the rest.
+            if type(child) == "table" and not rawget(child, "msNoTheme") then
+                pcall(SkinControl, child, sq)   -- not logged: the sweep runs every second
                 SkinControls(child, sq, depth + 1)
             end
         end
@@ -579,33 +587,112 @@ function Theme.New(opts)
             texture:SetVertexColor(t and t[1] or 1, t and t[2] or 1, t and t[3] or 1)
         end
         if not rawget(tab, "msTabFlat") then
-            -- Folder tabs overlap their neighbors by about 10 pixels (the art's slanted edges); a
-            -- flat tab is drawn narrower so flat tabs sit side by side with a small gap.
+            -- A flat tab is a box with a top and two sides, no bottom: it stands on the panel's top
+            -- border (info.panel's top, else the tab's own bottom + flatBottom). The picked one is
+            -- filled like the panel and covers the border under it, so it joins the panel like the
+            -- game's folder tabs; the others are darker with the border showing under them.
+            -- Folder tabs overlap their neighbors (the art's slanted edges), so the flat look is
+            -- drawn flatInset pixels in from each side.
             local inset = info.flatInset or 7
-            local bg = tab:CreateTexture(nil, "BACKGROUND", nil, -6)
-            bg:SetPoint("TOPLEFT", inset, -2)
-            bg:SetPoint("BOTTOMRIGHT", -inset, 0)
-            local edge = CreateFrame("Frame", nil, tab, "BackdropTemplate")
-            edge:SetPoint("TOPLEFT", inset, -2)
-            edge:SetPoint("BOTTOMRIGHT", -inset, 0)
-            if edge.SetBackdrop then edge:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 }) end
-            edge:EnableMouse(false)
-            tab.msTabFlat = { bg = bg, edge = edge }
+            local flat = {}
+            flat.bg = tab:CreateTexture(nil, "BACKGROUND", nil, -6)
+            flat.bg:SetPoint("TOPLEFT", tab, "TOPLEFT", inset, -2)
+            flat.bg:SetPoint("TOPRIGHT", tab, "TOPRIGHT", -inset, -2)
+            if info.panel then
+                flat.bg:SetPoint("BOTTOM", info.panel, "TOP", 0, 0)
+            else
+                flat.bg:SetPoint("BOTTOM", tab, "BOTTOM", 0, info.flatBottom or 0)
+            end
+            local function Line()
+                local line = tab:CreateTexture(nil, "BORDER", nil, 7)
+                line:SetColorTexture(1, 1, 1, 1)
+                return line
+            end
+            flat.top = Line()
+            flat.top:SetPoint("TOPLEFT", flat.bg, "TOPLEFT")
+            flat.top:SetPoint("TOPRIGHT", flat.bg, "TOPRIGHT")
+            flat.top:SetHeight(1)
+            flat.left, flat.right = Line(), Line()
+            flat.left:SetPoint("TOPLEFT", flat.bg, "TOPLEFT")
+            flat.left:SetWidth(1)
+            flat.right:SetPoint("TOPRIGHT", flat.bg, "TOPRIGHT")
+            flat.right:SetWidth(1)
+            -- The picked tab's piece over the panel's 1px border (its own frame, above the panel).
+            flat.cover = CreateFrame("Frame", nil, tab)
+            flat.cover:EnableMouse(false)
+            flat.cover:SetPoint("TOPLEFT", flat.bg, "BOTTOMLEFT", 1, 0)
+            flat.cover:SetPoint("BOTTOMRIGHT", flat.bg, "BOTTOMRIGHT", -1, -1)
+            local panel = info.panel
+            if panel and panel.GetFrameLevel and tab.GetFrameLevel then
+                flat.cover:SetFrameLevel(math.max(tab:GetFrameLevel(), panel:GetFrameLevel()) + 2)
+            end
+            flat.coverFill = flat.cover:CreateTexture(nil, "OVERLAY")
+            flat.coverFill:SetAllPoints()
+            if tab.HookScript then
+                tab:HookScript("OnEnter", function(self) flat.hover = true; theme.RefreshTab(self) end)
+                tab:HookScript("OnLeave", function(self) flat.hover = false; theme.RefreshTab(self) end)
+            end
+            tab.msTabFlat = flat
         end
         local flat = tab.msTabFlat
-        flat.bg:SetShown(p.flat and true or false)
-        flat.edge:SetShown(p.flat and true or false)
-        if p.flat then
-            local sq = p.square
-            local fill = selected and (sq and sq.selected or p.header) or (sq and sq.button or p.nav)
-            local edge = selected and (sq and sq.accent or p.border) or (sq and sq.edge or p.paneEdge)
-            Color(flat.bg, fill, 1)
-            flat.edge:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
+        local on = p.flat and true or false
+        for _, part in ipairs({ flat.bg, flat.top, flat.left, flat.right }) do part:SetShown(on) end
+        flat.cover:SetShown(on and selected)
+        -- The game's tab glow belongs to the folder art; flat tabs light up themselves.
+        local glow = tab.GetHighlightTexture and tab:GetHighlightTexture()
+        if glow then glow:SetAlpha(on and 0 or 1) end
+        -- Classic / Darker classic: the picked folder tab keeps its gold edge, but inside it is
+        -- filled like the panel under it (the art's own brown fill doesn't match), down over the
+        -- panel's top border so the two read as one. Only with info.panel; classicFill = false
+        -- turns it off, or { left, right, top, cover } moves it (pixels in from the tab's sides and
+        -- top, and how far it reaches below the panel's top).
+        local fillInfo = info.classicFill
+        local wantFill = not on and selected and info.panel ~= nil and fillInfo ~= false
+        if wantFill and not flat.classic then
+            local f = type(fillInfo) == "table" and fillInfo or {}
+            local fill = tab:CreateTexture(nil, "ARTWORK", nil, -8)
+            fill:SetPoint("TOPLEFT", tab, "TOPLEFT", f.left or 8, -(f.top or 7))
+            fill:SetPoint("TOPRIGHT", tab, "TOPRIGHT", -(f.right or 8), -(f.top or 7))
+            fill:SetPoint("BOTTOM", info.panel, "TOP", 0, -(f.cover or 4))
+            flat.classic = fill
         end
+        if flat.classic then
+            flat.classic:SetShown(wantFill)
+            if wantFill then
+                -- What the panel looks like: its fill over the window's background over black.
+                local bg, pane = p.background, p.pane
+                local r, g, b = bg[1] * bg[4], bg[2] * bg[4], bg[3] * bg[4]
+                local a = pane[4] or 1
+                r, g, b = pane[1] * a + r * (1 - a), pane[2] * a + g * (1 - a), pane[3] * a + b * (1 - a)
+                flat.classic:SetColorTexture(r, g, b, 1)
+            end
+        end
+        if not on then return end
+        local pane, edge = p.pane, p.paneEdge
+        local shade = selected and 1 or (flat.hover and 0.85 or 0.7)
+        flat.bg:SetColorTexture(pane[1] * shade, pane[2] * shade, pane[3] * shade, 1)
+        flat.coverFill:SetColorTexture(pane[1], pane[2], pane[3], 1)
+        local top = (selected or flat.hover) and p.square and p.square.accent or edge
+        flat.top:SetColorTexture(top[1], top[2], top[3], 1)
+        for _, side in ipairs({ flat.left, flat.right }) do
+            side:SetColorTexture(edge[1], edge[2], edge[3], 1)
+            side:ClearAllPoints()
+        end
+        -- The picked tab's sides run down through the border row to meet it.
+        local drop = selected and -1 or 0
+        flat.left:SetPoint("TOPLEFT", flat.bg, "TOPLEFT")
+        flat.left:SetPoint("BOTTOMLEFT", flat.bg, "BOTTOMLEFT", 0, drop)
+        flat.right:SetPoint("TOPRIGHT", flat.bg, "TOPRIGHT")
+        flat.right:SetPoint("BOTTOMRIGHT", flat.bg, "BOTTOMRIGHT", 0, drop)
     end
 
-    ---A tab: info = { art = { its textures }, selected = function() return isSelected end, flatInset = 7 }
----(flatInset: how far in from each side the flat look is drawn, for tabs that overlap).
+    ---A tab: info = { art = { its textures }, selected = function() return isSelected end,
+    ---panel = the frame (or line texture) the tabs stand on, flatInset = 7, flatBottom = 0 }.
+    ---panel: in flat themes the tab stands exactly on its top edge and the picked one joins it
+    ---(without it, on the tab's bottom + flatBottom). flatInset: how far in from each side the
+    ---flat look is drawn, for folder tabs that overlap their neighbors. In Classic and Darker
+    ---classic, with panel the picked tab is filled like the panel inside its gold edge
+    ---(classicFill = false: off; { left = 8, right = 8, top = 7, cover = 4 } to fit other art).
     ---Call theme.RefreshTab(tab) after it's selected or not.
     function theme.Tab(tab, info)
         tabs[tab] = info or {}
@@ -679,6 +766,15 @@ function Theme.New(opts)
         for frame in pairs(dialogs) do Quietly("theme dialog", SkinDialog, frame) end
         for frame in pairs(panes) do Quietly("theme pane", SkinPane, frame) end
         for tab in pairs(tabs) do Quietly("theme tab", SkinTab, tab) end
+        -- Buttons and boxes in every window, shown or hidden (pages on other tabs too), as their own
+        -- step: one part of a window failing above must not leave its controls in the old theme.
+        for _, list in ipairs({ windows, dialogs, boxes }) do
+            for frame in pairs(list) do Quietly("theme controls", SkinControls, frame, p.square) end
+        end
+        -- Leaving a square theme: every control squared so far goes back, wherever it lives.
+        if not p.square then
+            for control in pairs(squared) do pcall(SkinControl, control, nil) end
+        end
         StartSweeping()
         for _, fn in ipairs(listeners) do Quietly("theme change", fn, p, theme.Name()) end
     end

@@ -86,7 +86,7 @@ local function SimTooltip(button)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(L["Export"])
-        GameTooltip:AddLine(L["Opens the WowSims exporter with you wearing this gear (nothing gets equipped), ready to paste into wowsims.com."], 1, 1, 1, true)
+        GameTooltip:AddLine(L["Opens the WowSims Exporter with you wearing this gear (nothing gets equipped), ready to paste into wowsims.com."], 1, 1, 1, true)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -457,8 +457,8 @@ local function CreateSettingsPage(page)
         DbCheck(L["Keep my sets in the Equipment Manager"], "equipManager")
     end
     DbCheck(L["Show tabards"], "showTabard", function() Refresh() end)
+    DbCheck(L["Shopping list at the Auction House"], "ahList", function(value) if not value then ns.HideShopping() end end)
 
-    DbCheck(L["Tell me when a newer Gear Sync is out"], "versionNotify")
     if ns.Theme then
         y = y - 8
         Header(L["Theme"], 0, y)
@@ -539,6 +539,7 @@ local function CreateSettingsPage(page)
         "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
         "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r",
         "|cffffd100/wsgs tour|r, |cffffd100setup|r  " .. L["replay the tour or the setup"],
+        "|cffffd100/wsgs shop|r  " .. L["Auction House shopping list"],
         "|cffffd100/wsgs version|r  " .. L["who has which Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
     }, "\n"))
@@ -547,7 +548,7 @@ local function CreateSettingsPage(page)
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local author = getMeta and getMeta(ADDON, "Author")
     local credits = W.Text(page, "GameFontDisableSmall", L["Made by %s"]:format(author or "generalwrex"))
-    credits:SetPoint("TOPLEFT", x, linkY - 142)
+    credits:SetPoint("TOPLEFT", x, linkY - 156)
     credits:SetWidth(aboutW)
 
     function page.Refresh()
@@ -558,9 +559,9 @@ local function CreateSettingsPage(page)
             newerLine:SetText("|cff9d9d9d" .. L["You have the newest version we've seen."] .. "|r")
         end
         if ns.Exporter() then
-            exporterLine:SetText("|cff1eff00" .. L["WowSims exporter found: Export buttons are on."] .. "|r")
+            exporterLine:SetText("|cff1eff00" .. L["WowSims Exporter found: Export buttons are on."] .. "|r")
         else
-            exporterLine:SetText("|cff9d9d9d" .. L["Install the WowSims exporter to get Export buttons (optional)."] .. "|r")
+            exporterLine:SetText("|cff9d9d9d" .. L["Install the WowSims Exporter to get Export buttons (optional)."] .. "|r")
         end
     end
 end
@@ -596,7 +597,7 @@ local function CreateWindow()
     local previous
     for _, info in ipairs(tabList) do
         local key = info[1]
-        local tab = W.Tab(frame, info[2], function() SelectTab(key) end)
+        local tab = W.Tab(frame, info[2], function() SelectTab(key) end, pane)
         if previous then
             tab:SetPoint("LEFT", previous, "RIGHT", -10, 0)
         else
@@ -651,7 +652,7 @@ function ns.Toggle(tab)
     end
 end
 
--- For other addons (the WowSims exporter can offer a button that opens us). Nothing else is global.
+-- For other addons (the WowSims Exporter can offer a button that opens us). Nothing else is global.
 -- For tools: Net() is the addon-message net (its log, queue and stats, and OnAddonMessage to
 -- play a message as if it was heard), Data() the saved data.
 _G.WowSimsGearSync = {
@@ -734,6 +735,8 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         local list = ns.Share.Versions()
         if #list == 0 then ns.Print(L["No other Gear Sync players heard yet this session."], true) end
         for _, entry in ipairs(list) do ns.Print(("%s: %s"):format(ns.ShortName(entry.name), entry.version), true) end
+    elseif command == "shop" then
+        ns.ShowShopping()
     elseif command == "setup" then
         ns.ShowSetup()
     elseif command == "tour" then
@@ -748,6 +751,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs tour, /wsgs setup, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs shop, /wsgs tour, /wsgs setup, /wsgs errors"], true)
     end
 end

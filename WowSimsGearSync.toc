@@ -32,6 +32,7 @@ UI\Need.lua
 UI\Edit.lua
 UI\TalentView.lua
 UI\Plan.lua
+UI\Shopping.lua
 UI\Batch.lua
 UI\Comments.lua
 UI\FinderBuilds.lua

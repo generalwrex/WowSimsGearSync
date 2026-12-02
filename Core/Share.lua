@@ -3,7 +3,7 @@
 -- the channel stay on your own faction (the game keeps them apart), and what arrives is kept per
 -- faction too, so an alt on the other faction never sees it.
 --
---   Shared sets and builds (setting "share", off by default; the Gear Finder reads everyone's).
+--   Shared sets and builds (setting "share", on by default (to everyone); the Gear Finder reads everyone's).
 --   They go to who "shareTo" says: "everyone" (guild, group and the hidden channel), "guildparty",
 --   "guild" or "party" (your group, raid or instance group).
 --     SH|id|rev|class|level|talents|count|name|version|race|sex|shirt|tabard   a set's header (race =
@@ -143,6 +143,9 @@ local function Owner(sender)
         owners[sender] = owner
     end
     owner.seen = time()
+    -- Heard over Battle.net from the other faction: remember which, so the Finder can say so.
+    local faction = net and net.bnetFactionOf and net.bnetFactionOf[sender]
+    if faction then owner.faction = faction end
     return owner
 end
 
@@ -182,7 +185,7 @@ function Share.SharedSets()
                     dps = set.dps, token = ownerName .. "	" .. id,
                     class = set.class, level = set.level, talents = set.talents, items = set.items,
                     count = set.count, seen = owner.seen, version = owner.version, race = set.race, sex = set.sex,
-                    shirt = set.shirt, tabard = set.tabard })
+                    shirt = set.shirt, tabard = set.tabard, faction = owner.faction })
             end
         end
     end
@@ -200,7 +203,7 @@ function Share.SharedBuilds()
         for id, build in pairs(owner.builds or {}) do
             if build.name and build.talents then
                 table.insert(list, { owner = ownerName, id = id, name = build.name, description = build.description,
-                    class = build.class, talents = build.talents, seen = owner.seen })
+                    class = build.class, talents = build.talents, seen = owner.seen, faction = owner.faction })
             end
         end
     end
@@ -530,12 +533,8 @@ local CHAT_EVENTS = {
 function Share.LinkSet(name)
     linked[name] = GetTime()
     local text = "[WowSims: " .. name .. "]"
-    local editBox = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-    if editBox then
-        editBox:Insert(text)
-    elseif ChatFrame_OpenChat then
-        ChatFrame_OpenChat(text)
-    end
+    -- Only into an open chat box: opening chat from here would taint it (see ns.ChatInsert).
+    ns.ChatInsert(text)
 end
 
 local function RequestLink(sender, name)
@@ -549,8 +548,14 @@ local function RequestLink(sender, name)
     ns.Print(L["Asking %s for \"%s\"..."]:format(ns.ShortName(sender), name), true)
 end
 
+---Sent to us alone: an addon whisper, or a Battle.net friend's message (Core/BNet.lua).
+local function Direct(source)
+    if net and net.Direct then return net.Direct(source) end
+    return source == "WHISPER" or source == "BNET"
+end
+
 local function OnLinkRequest(sender, f, source)
-    if source ~= "WHISPER" then return end
+    if not Direct(source) then return end
     local name = f[1]
     local when = name and linked[name]
     local set = name and ns.Sets.All()[name]
@@ -564,14 +569,14 @@ end
 
 local function OnLinkHeader(sender, f, source)
     local name = f[1]
-    if source ~= "WHISPER" or not name then return end
+    if not Direct(source) or not name then return end
     local asked = linkAsked[sender .. "\t" .. name]
     if not asked or GetTime() - asked > 120 then return end
     partial["L\t" .. sender .. "\t" .. name] = { parts = {}, header = f }
 end
 
 local function OnLinkItems(sender, f, source)
-    if source ~= "WHISPER" then return end
+    if not Direct(source) then return end
     local name, part = (f[1] or ""):match("^(.*)#(%d+)$")
     if not name then return end
     local entry, joined = Assemble("L\t" .. sender .. "\t" .. name, part, f[2], f[3])
@@ -605,7 +610,7 @@ end
 -- Versions -----------------------------------------------------------------------------------------------
 
 local function NoteVersion(version)
-    if notifiedNewer or not ns.db.versionNotify then return end
+    if notifiedNewer then return end
     if Share.CompareVersions(version, ns.VERSION) > 0 then
         notifiedNewer = true
         Share.newer = version
@@ -661,11 +666,12 @@ end
 
 ns.OnReady(function()
     local db = ns.db
-    if db.share == nil then db.share = false end
+    if db.share == nil then db.share = true end
     if db.finder == nil then db.finder = true end
     if db.shareTo == nil then db.shareTo = "everyone" end
     if db.chatLinks == nil then db.chatLinks = true end
-    if db.versionNotify == nil then db.versionNotify = true end
+    if db.shareBNet == nil then db.shareBNet = true end
+    db.versionNotify = nil -- the newer-version note is always on now (the setting is gone)
     Prune()
 
     local Net = MortarStack and MortarStack:Has("Net") and MortarStack:Get("Net")
@@ -681,6 +687,11 @@ ns.OnReady(function()
         priorities = { V = 1, LR = 1, LH = 2, LI = 2, SQ = 2 },
         versionText = function() return ns.VERSION end,
         onVersion = NoteVersion,
+        -- Battle.net friends (MortarStack Net's relay): what goes to everyone also goes to online
+        -- friends on your faction in this game, any realm; answers to them go back that way.
+        bnet = function() return db.share and db.shareBNet ~= false and Share.Scope() == "everyone" end,
+        -- Battle.net friends on either faction (he said it's fine: they can already whisper across).
+        bnetAnyFaction = true,
         myNames = function() return { ns.PlayerFullName(), (UnitName("player")) } end,
         -- Our own shared sets coming back (the sender name can look different on Forever): by ID.
         isSelfEcho = function(kind, fields)

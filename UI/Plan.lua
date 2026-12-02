@@ -96,9 +96,9 @@ local function Fill()
             end)
             line:SetScript("OnLeave", function() GameTooltip:Hide() end)
             line:SetScript("OnClick", function(self)
-                if IsShiftKeyDown() and ChatEdit_InsertLink then
+                if IsShiftKeyDown() then
                     local _, link = ((C_Item and C_Item.GetItemInfo) or GetItemInfo)(self.id)
-                    if link then ChatEdit_InsertLink(link) end
+                    if link then ns.ChatInsert(link) end
                 end
             end)
             rows[i] = line

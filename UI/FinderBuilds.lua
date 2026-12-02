@@ -3,6 +3,7 @@
 -- Players sharing the exact same talents show as one row ("x2"). Pick one: its three trees drawn
 -- small side by side, compared with yours (gold = same, orange = points you don't have, red =
 -- points the build doesn't have), and Learn / Save as mine / the full talent window.
+-- View (setting buildView): Cards (the default, nine a page; click one to open it in the list) or List.
 
 local _, ns = ...
 local L = ns.L
@@ -75,7 +76,14 @@ local function Groups(query)
             table.insert(groups, group)
         end
         table.insert(group.entries, entry)
-        if not entry.mine then table.insert(group.owners, ns.ShortName(entry.owner)) end
+        -- each player once, even if they share two builds with the same talents
+        if not entry.mine then
+            local who, known = ns.ShortName(entry.owner), false
+            for _, name in ipairs(group.owners) do
+                if name == who then known = true end
+            end
+            if not known then table.insert(group.owners, who) end
+        end
         -- The newest one names the group.
         if (entry.seen or 0) > group.seen then
             group.seen = entry.seen or 0
@@ -99,8 +107,11 @@ local function Groups(query)
     return list
 end
 
-local SORTS = { { value = "shared", text = L["Most shared"] }, { value = "newest", text = L["Newest"] },
-    { value = "closest", text = L["Closest to yours"] }, { value = "name", text = L["Name"] } }
+local SORTS = {
+    { value = "shared", text = L["Most shared"], tip = L["Talents the most players share first."] },
+    { value = "newest", text = L["Newest"], tip = L["The most recently shared first."] },
+    { value = "closest", text = L["Closest to yours"], tip = L["The fewest points away from your talents first."] },
+    { value = "name", text = L["Name"], tip = L["A to Z by the build's name."] } }
 
 local function Sort(list)
     local sort = ns.db.buildSort or "shared"
@@ -134,7 +145,9 @@ function ns.CreateBuildsPane(page, size, top)
         ns.db.buildSort = value
         pane.Refresh()
     end)
-    sortDrop:SetPoint("TOPLEFT", 0, 0)
+    local sortLabel = W.Text(pane, "GameFontNormal", L["Sort:"])
+    sortLabel:SetPoint("TOPLEFT", 0, -5)
+    sortDrop:SetPoint("TOPLEFT", 38, 0)
     sortDrop:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(L["Sort by"])
@@ -142,6 +155,30 @@ function ns.CreateBuildsPane(page, size, top)
         GameTooltip:Show()
     end)
     sortDrop:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local VIEWS = {
+        { value = "cards", text = L["Cards"], tip = L["A box per build: spec, points, who shares it. Click one to open it."] },
+        { value = "list", text = L["List"], tip = L["Grouped by spec, with the picked build's talent trees beside it."] } }
+    local viewDrop = W.Dropdown(pane, 90, VIEWS, function() return ns.db.buildView or "cards" end, function(value)
+        ns.db.buildView = value
+        selected = nil
+        pane.Refresh()
+    end)
+    local viewLabel = W.Text(pane, "GameFontNormal", L["View:"])
+    viewLabel:SetPoint("LEFT", sortDrop, "RIGHT", 12, 0)
+    viewDrop:SetPoint("LEFT", viewLabel, "RIGHT", 6, 0)
+    viewDrop:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["View"])
+        GameTooltip:AddLine(L["Cards: a box per build. List: grouped by spec, with the talent trees beside it."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    viewDrop:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- In Cards, an opened build shows in the list; this goes back to the cards.
+    local toCards = W.Button(pane, L["< Cards"], 80, function()
+        selected = nil
+        pane.Refresh()
+    end)
+    toCards:SetPoint("LEFT", viewDrop, "RIGHT", 6, 0)
 
     local LIST_TOP = -28
     local LIST_H = height + LIST_TOP - 30
@@ -236,11 +273,133 @@ function ns.CreateBuildsPane(page, size, top)
     end)
     saveMine:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
 
+    -- Cards: nine builds a page across the whole pane.
+    local CARD_GAP = 8
+    local CARD_W = math.floor((size.width - 2 * CARD_GAP) / 3)
+    local CARD_H = 104
+    local PER_PAGE = 9
+    local cardPage = 1
+    local cardsFrame = CreateFrame("Frame", nil, pane)
+    cardsFrame:SetPoint("TOPLEFT", 0, LIST_TOP)
+    cardsFrame:SetSize(size.width, height + LIST_TOP)
+    local cards = {}
+    local function Card(i)
+        local card = cards[i]
+        if card then return card end
+        card = CreateFrame("Button", nil, cardsFrame, "BackdropTemplate")
+        card:SetBackdrop(W.BACKDROP)
+        card:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
+        card:SetBackdropBorderColor(0.4, 0.4, 0.4)
+        if ns.Theme then ns.Theme.Pane(card, { backdrop = W.BACKDROP }) end
+        card:SetSize(CARD_W, CARD_H)
+        card:SetPoint("TOPLEFT", ((i - 1) % 3) * (CARD_W + CARD_GAP), -math.floor((i - 1) / 3) * (CARD_H + CARD_GAP))
+        card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+        card.icon = card:CreateTexture(nil, "ARTWORK")
+        card.icon:SetSize(30, 30)
+        card.icon:SetPoint("TOPLEFT", 8, -8)
+        local function Line(font, x, y, width)
+            local text = W.Text(card, font)
+            text:SetPoint("TOPLEFT", x, y)
+            text:SetWidth(width)
+            text:SetJustifyH("LEFT")
+            text:SetWordWrap(false)
+            return text
+        end
+        card.name = Line("GameFontNormal", 44, -8, CARD_W - 52)
+        card.who = Line("GameFontHighlightSmall", 44, -24, CARD_W - 52)
+        card.spec = Line("GameFontHighlightSmall", 8, -46, CARD_W - 16)
+        card.compare = Line("GameFontDisableSmall", 8, -62, CARD_W - 16)
+        card.description = Line("GameFontDisableSmall", 8, -80, CARD_W - 16)
+        card:SetScript("OnClick", function(self)
+            selected = self.group and self.group.key
+            pane.Refresh()
+        end)
+        card:SetScript("OnEnter", function(self)
+            local group = self.group
+            if not group then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(group.name)
+            GameTooltip:AddLine(ns.Talents.PointsText(group.talents), 1, 0.82, 0)
+            if group.description then GameTooltip:AddLine(group.description, 1, 1, 1, true) end
+            if #group.owners > 0 then GameTooltip:AddLine(L["Shared by %s"]:format(table.concat(group.owners, ", ")), 0.6, 0.8, 1, true) end
+            GameTooltip:AddLine(L["Click to see its talents next to yours."], 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
+        card:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        cards[i] = card
+        return card
+    end
+    local cardsEmpty = W.Text(cardsFrame, "GameFontDisable")
+    cardsEmpty:SetPoint("TOPLEFT", 10, -10)
+    cardsEmpty:SetWidth(size.width - 20)
+    local nextCards = W.Button(cardsFrame, L["Next"], 80, function()
+        cardPage = cardPage + 1
+        pane.Refresh()
+    end)
+    nextCards:SetPoint("BOTTOMRIGHT", 0, 0)
+    local prevCards = W.Button(cardsFrame, L["Previous"], 80, function()
+        cardPage = math.max(1, cardPage - 1)
+        pane.Refresh()
+    end)
+    prevCards:SetPoint("RIGHT", nextCards, "LEFT", -6, 0)
+    local cardsPageText = W.Text(cardsFrame, "GameFontHighlightSmall")
+    cardsPageText:SetPoint("BOTTOM", 0, 6)
+
+    local function CompareText(group)
+        local mine = ns.Talents.StringOf("player")
+        if not mine then return "" end
+        local diff = ns.Talents.Difference(group.talents, mine)
+        return diff == 0 and ("|cff1eff00" .. L["same as yours"] .. "|r") or L["%d points from yours"]:format(diff)
+    end
+
+    local function FillCards()
+        local pages = math.max(1, math.ceil(#groups / PER_PAGE))
+        cardPage = math.min(math.max(1, cardPage), pages)
+        for i = 1, PER_PAGE do
+            local group = groups[(cardPage - 1) * PER_PAGE + i]
+            local card = Card(i)
+            card.group = group
+            if group then
+                card.icon:SetTexture(group.main and TreeIcon(group.class, group.main) or 134400)
+                card.icon:SetDesaturated(group.main == nil)
+                local name = group.name
+                if #group.entries > 1 then name = name .. " |cff66b3ffx" .. #group.entries .. "|r" end
+                card.name:SetText(name)
+                if group.mine then
+                    card.who:SetText("|cff1eff00" .. L["Yours"] .. "|r")
+                else
+                    local who = table.concat(group.owners, ", ")
+                    if group.seen and group.seen > 0 then who = who .. "|cff9d9d9d, " .. ns.Ago(group.seen) .. "|r" end
+                    card.who:SetText(who)
+                end
+                card.spec:SetText((group.main and TreeName(group.class, group.main) or L["No points spent"]) .. "  " .. SplitText(group.talents))
+                card.compare:SetText(CompareText(group))
+                card.description:SetText(group.description and ("|cffd8c8a0" .. group.description .. "|r") or "")
+                card:Show()
+            else
+                card:Hide()
+            end
+        end
+        local myClass = ns.Plan.ClassName(select(2, UnitClass("player")))
+        cardsPageText:SetText(#groups > 0 and L["Page %d of %d (%d %s builds)"]:format(cardPage, pages, #groups, myClass) or "")
+        prevCards:SetShown(pages > 1)
+        nextCards:SetShown(pages > 1)
+        prevCards:SetEnabled(cardPage > 1)
+        nextCards:SetEnabled(cardPage < pages)
+        if #groups == 0 then
+            local total = #ns.Share.SharedBuilds() + #ns.Builds.Names()
+            cardsEmpty:SetText(total == 0 and L["No talent builds yet. Gear Sync is new, so it can take a while before other players' builds show up. Save yours below."] or L["Nothing matches."])
+            cardsEmpty:Show()
+        else
+            cardsEmpty:Hide()
+        end
+    end
+
     -- Right: the picked build.
     local X = LIST_W + 14
     local RIGHT_W = size.width - X
     local title = W.Text(pane, "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", X, 0)
+    title:SetPoint("TOPLEFT", X, LIST_TOP - 2) -- under the Sort / View row, beside the list
     title:SetWidth(RIGHT_W)
     title:SetJustifyH("LEFT")
     local info = W.Text(pane, "GameFontHighlightSmall")
@@ -456,14 +615,15 @@ function ns.CreateBuildsPane(page, size, top)
         delete:SetShown(current.mine and true or false)
         save:SetShown(not current.mine)
         learn:SetShown(mine ~= nil)
-        learn:ClearAllPoints()
-        learn:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", X, 0)
-        save:ClearAllPoints()
-        save:SetPoint("LEFT", learn:IsShown() and learn or pane, learn:IsShown() and "RIGHT" or "BOTTOMLEFT", learn:IsShown() and 6 or X, 0)
-        full:ClearAllPoints()
-        if save:IsShown() then full:SetPoint("LEFT", save, "RIGHT", 6, 0)
-        elseif learn:IsShown() then full:SetPoint("LEFT", learn, "RIGHT", 6, 0)
-        else full:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", X, 0) end
+        -- The shown buttons in a row along the bottom, left to right.
+        local x = X
+        for _, button in ipairs({ learn, save, full }) do
+            button:ClearAllPoints()
+            if button:IsShown() then
+                button:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", x, 0)
+                x = x + button:GetWidth() + 6
+            end
+        end
     end
 
     ---Fill it (query = the Finder's search, lowercase).
@@ -520,7 +680,7 @@ function ns.CreateBuildsPane(page, size, top)
         child:SetHeight(math.max(10, y))
         if #groups == 0 then
             local total = #ns.Share.SharedBuilds() + #ns.Builds.Names()
-            empty:SetText(total == 0 and L["No talent builds yet. Save yours below, or wait for others to share theirs."] or L["Nothing matches."])
+            empty:SetText(total == 0 and L["No talent builds yet. Gear Sync is new, so it can take a while before other players' builds show up. Save yours below."] or L["Nothing matches."])
             if not ns.db.finder and total == 0 then
                 empty:SetText(L["Turn on \"Find what others share\" under My sharing to see shared builds."])
             end
@@ -529,6 +689,21 @@ function ns.CreateBuildsPane(page, size, top)
             empty:Hide()
         end
         if not current then selected = nil end
+        -- Cards with nothing opened: the cards take the pane (the list and detail wait).
+        local cardsView = (ns.db.buildView or "cards") == "cards"
+        local browsing = cardsView and current == nil
+        if viewDrop.Update then viewDrop:Update() end
+        toCards:SetShown(cardsView and current ~= nil)
+        cardsFrame:SetShown(browsing)
+        box:SetShown(not browsing)
+        saveMine:ClearAllPoints()
+        if browsing then
+            for _, region in ipairs(detail) do region:Hide() end
+            saveMine:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
+            ns.Safely("builds cards", FillCards)
+            return
+        end
+        saveMine:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
         ns.Safely("builds detail", ShowDetail)
     end
 
