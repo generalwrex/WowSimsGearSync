@@ -80,6 +80,7 @@ end
 
 -- Names (sets and builds) ---------------------------------------------------------------------------
 
+ns.DISCORD = "https://discord.gg/FcyJtQF74K" -- Mortarworks Discord: help and chat
 ns.NAME_MAX = 40 -- letters, not bytes
 
 ---Is this Unicode code point a letter we keep? Accented Latin, Greek, Cyrillic, Chinese, Korean, Japanese.

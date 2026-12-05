@@ -61,10 +61,13 @@ Off unless you say yes (the setup asks once, or Settings). It counts which tabs,
 *   `/wsgs finder`, `/wsgs import`, `/wsgs inspect`, `/wsgs settings`, `/wsgs shop`
 *   `/wsgs tour`, `/wsgs setup`
 *   `/wsgs version` shows who has which Gear Sync
+*   `/wsgs discord` copies the Discord link
 *   `/wsgs errors` if something breaks
 
 No other addons needed. Sharing is on from the start (everyone on your faction); pick guild, party or nobody instead anytime. Sets go out through hidden addon messages, never chat.
 
 ## Help and bugs
 
-Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Leave a comment here or open an [issue on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues). `/wsgs errors` shows what went wrong, paste that in.
+Help and chat: the [Mortarworks Discord](https://discord.gg/FcyJtQF74K), where each of my addons has its own help and bugs channels. I'm generalwrex (Natop in game).
+
+Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Bugs can also go in a comment here or an [issue on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues). `/wsgs errors` shows what went wrong, paste that in.
