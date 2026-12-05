@@ -61,6 +61,7 @@ function ns.Safely(label, fn, ...)
             table.insert(errors, ("%s: %s"):format(label, tostring(err)))
             while #errors > 20 do table.remove(errors, 1) end
         end
+        if ns.Track then pcall(ns.Track, "error." .. tostring(label)) end -- usage stats: which part, never the message
         ns.Print(L["Something went wrong (%s). /wsgs errors shows it."]:format(label), true)
     end
     return ok
@@ -72,6 +73,7 @@ function ns.Quietly(label, fn, ...)
     if not ok and ns.db and ns.db.errors then
         table.insert(ns.db.errors, ("%s: %s"):format(label, tostring(err)))
         while #ns.db.errors > 20 do table.remove(ns.db.errors, 1) end
+        if ns.Track then pcall(ns.Track, "error." .. tostring(label)) end
     end
     return ok
 end

@@ -495,6 +495,22 @@ local function CreateSettingsPage(page)
     shareButton:SetPoint("TOPLEFT", shareNote, "BOTTOMLEFT", -4, -6) -- under the note, however many lines it wraps to
     y = y - 82
 
+    -- Anonymous usage stats: off until the player says yes (setup or here).
+    local usageCheck = Check(L["Share anonymous usage stats"], function() return ns.db.shareUsage == true end, function(value)
+        ns.db.shareUsage = value and true or false
+        ns.db.usageAsked = true
+    end)
+    usageCheck:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L["Share anonymous usage stats"])
+        GameTooltip:AddLine(L["Counts of which tabs, buttons and settings get used, so the work goes where it matters. No names, realms, guilds, set names, items or chat, ever. Under a random ID, not tied to any character. Off unless you turn it on."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    usageCheck:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local usageButton = W.Button(page, L["What's recorded"], 130, function() ns.Usage.ShowReport() end)
+    usageButton:SetPoint("TOPLEFT", 4, y)
+    y = y - 32
+
     local tourButton = W.Button(page, L["Replay the tour"], 150, function() ns.StartTour() end)
     tourButton:SetPoint("TOPLEFT", 0, y)
     local setupButton = W.Button(page, L["Run the setup again"], 140, function() ns.ShowSetup() end)
@@ -654,6 +670,10 @@ function ns.Toggle(tab)
             ns.db.setupDone = true
             ns.db.tourSeen = true
             C_Timer.After(0.2, function() ns.ShowSetup() end)
+        elseif ns.db.usageAsked == nil then
+            -- Set up before usage stats existed: ask once, on that step of the setup.
+            ns.db.usageAsked = true
+            C_Timer.After(0.2, function() ns.ShowSetup("usage") end)
         end
     end
 end
