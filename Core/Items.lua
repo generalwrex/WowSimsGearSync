@@ -207,6 +207,30 @@ ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind) if BANKER and k
 
 -- Matching -----------------------------------------------------------------------------------------
 
+---Pieces the game upgrades into another item: the tier 0 dungeon sets turn into tier 0.5 by quest
+---(you hand the old piece in). Having the upgraded piece covers the set's old one. Same IDs on
+---Forever (checked on Wowhead). Set piece -> upgraded piece.
+ns.UPGRADED_TO = {
+    -- Magister's Regalia -> Sorcerer's Regalia
+    [16686] = 22065, [16689] = 22068, [16688] = 22069, [16685] = 22062, [16687] = 22067, [16682] = 22064, [16683] = 22063, [16684] = 22066,
+    -- Vestments of the Devout -> Vestments of the Virtuous
+    [16693] = 22080, [16695] = 22082, [16690] = 22083, [16696] = 22078, [16694] = 22085, [16691] = 22084, [16697] = 22079, [16692] = 22081,
+    -- Dreadmist Raiment -> Deathmist Raiment
+    [16698] = 22074, [16701] = 22073, [16700] = 22075, [16702] = 22070, [16699] = 22072, [16704] = 22076, [16703] = 22071, [16705] = 22077,
+    -- Shadowcraft Armor -> Darkmantle Armor
+    [16707] = 22005, [16708] = 22008, [16721] = 22009, [16713] = 22002, [16709] = 22007, [16711] = 22003, [16710] = 22004, [16712] = 22006,
+    -- Wildheart Raiment -> Feralheart Raiment
+    [16720] = 22109, [16718] = 22112, [16706] = 22113, [16716] = 22106, [16719] = 22111, [16715] = 22107, [16714] = 22108, [16717] = 22110,
+    -- Beaststalker Armor -> Beastmaster Armor
+    [16677] = 22013, [16679] = 22016, [16674] = 22060, [16680] = 22010, [16678] = 22017, [16675] = 22061, [16681] = 22011, [16676] = 22015,
+    -- The Elements -> The Five Thunders
+    [16667] = 22097, [16669] = 22101, [16666] = 22102, [16673] = 22098, [16668] = 22100, [16670] = 22096, [16671] = 22095, [16672] = 22099,
+    -- Lightforge Armor -> Soulforge Armor
+    [16727] = 22091, [16729] = 22093, [16726] = 22089, [16723] = 22086, [16728] = 22092, [16725] = 22087, [16722] = 22088, [16724] = 22090,
+    -- Battlegear of Valor -> Battlegear of Heroism
+    [16731] = 21999, [16733] = 22001, [16730] = 21997, [16736] = 21994, [16732] = 22000, [16734] = 21995, [16735] = 21996, [16737] = 21998,
+}
+
 ---Where each wanted item is: worn, in the bags, in the bank, or missing.
 ---@param wanted table<integer, table> slotId -> { id, enchant, gems, link }
 ---@return table[] rows { slotId, id, item, where = "equipped"|"bags"|"bank"|"missing", link }
@@ -220,10 +244,10 @@ function ns.MatchItems(wanted)
         if link then worn[slotId] = link end
     end
 
-    local function Pick(list, item)
+    local function Pick(list, item, id)
         local pick
         for _, entry in ipairs(list) do
-            if not used[entry.key] and ns.ItemId(entry.link) == item.id then
+            if not used[entry.key] and ns.ItemId(entry.link) == id then
                 if item.link and entry.link == item.link then return entry end
                 pick = pick or entry
             end
@@ -231,24 +255,37 @@ function ns.MatchItems(wanted)
         return pick
     end
 
+    ---Find one item ID: worn, worn in the paired slot, in the bags, then in the bank.
+    local function Find(row, item, id)
+        local slotId, paired = row.slotId, ns.PAIRED[row.slotId]
+        if worn[slotId] and ns.ItemId(worn[slotId]) == id then
+            row.where, row.link = "equipped", worn[slotId]
+        elseif paired and worn[paired] and ns.ItemId(worn[paired]) == id and not used["worn" .. paired] then
+            -- Worn in the other ring, trinket or hand slot.
+            used["worn" .. paired] = true
+            row.where, row.link = "equipped", worn[paired]
+        else
+            -- Prefer the exact link (same enchant and gems), then any copy; bags before the bank.
+            local pick, where = Pick(bagItems, item, id), "bags"
+            if not pick then pick, where = Pick(bankItems, item, id), "bank" end
+            if not pick then return false end
+            used[pick.key] = true
+            row.where, row.link = where, pick.link
+        end
+        return true
+    end
+
     for _, slotId in ipairs(ns.SLOTS) do
         local item = wanted[slotId]
         if item and item.id then
             local row = { slotId = slotId, id = item.id, item = item, where = "missing", link = item.link }
-            local paired = ns.PAIRED[slotId]
-            if worn[slotId] and ns.ItemId(worn[slotId]) == item.id then
-                row.where, row.link = "equipped", worn[slotId]
-            elseif paired and worn[paired] and ns.ItemId(worn[paired]) == item.id and not used["worn" .. paired] then
-                -- Worn in the other ring, trinket or hand slot.
-                used["worn" .. paired] = true
-                row.where, row.link = "equipped", worn[paired]
-            else
-                -- Prefer the exact link (same enchant and gems), then any copy; bags before the bank.
-                local pick, where = Pick(bagItems, item), "bags"
-                if not pick then pick, where = Pick(bankItems, item), "bank" end
-                if pick then
-                    used[pick.key] = true
-                    row.where, row.link = where, pick.link
+            if not Find(row, item, item.id) then
+                -- The upgraded piece (tier 0.5 for a tier 0 piece) covers the set's one.
+                local upgraded = ns.UPGRADED_TO[item.id]
+                if upgraded and Find(row, item, upgraded) then
+                    row.haveId = upgraded
+                else
+                    row.where, row.link = "missing", item.link
                 end
             end
             table.insert(rows, row)
