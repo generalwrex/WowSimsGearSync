@@ -2,6 +2,7 @@
 -- null becomes nil; arrays keep their positions (a null leaves a gap).
 
 local _, ns = ...
+local L = ns.L
 
 local Json = {}
 ns.Json = Json
@@ -31,7 +32,7 @@ function Json.Decode(text)
     local ParseValue
 
     local function Fail(message)
-        error({ jsonError = ("%s at character %d"):format(message, pos) })
+        error({ jsonError = L["%s at character %d"]:format(message, pos) })
     end
 
     local function SkipSpace()
@@ -43,7 +44,7 @@ function Json.Decode(text)
         local parts = {}
         while true do
             local stop = text:find('["\\]', pos)
-            if not stop then Fail("unterminated string") end
+            if not stop then Fail(L["unterminated string"]) end
             table.insert(parts, text:sub(pos, stop - 1))
             if text:sub(stop, stop) == '"' then
                 pos = stop + 1
@@ -53,21 +54,21 @@ function Json.Decode(text)
             if escape == "u" then
                 local hex = text:sub(stop + 2, stop + 5)
                 local codePoint = tonumber(hex, 16)
-                if not codePoint then Fail("bad unicode escape") end
+                if not codePoint then Fail(L["bad unicode escape"]) end
                 table.insert(parts, Utf8(codePoint))
                 pos = stop + 6
             elseif escapes[escape] then
                 table.insert(parts, escapes[escape])
                 pos = stop + 2
             else
-                Fail("bad escape")
+                Fail(L["bad escape"])
             end
         end
     end
 
     local function ParseNumber()
         local number = text:match("^-?%d+%.?%d*[eE]?[-+]?%d*", pos)
-        if not number or number == "" then Fail("bad number") end
+        if not number or number == "" then Fail(L["bad number"]) end
         pos = pos + #number
         return tonumber(number)
     end
@@ -87,7 +88,7 @@ function Json.Decode(text)
             local char = text:sub(pos, pos)
             pos = pos + 1
             if char == "]" then return array end
-            if char ~= "," then Fail("expected , or ]") end
+            if char ~= "," then Fail(L["expected , or ]"]) end
         end
     end
 
@@ -101,17 +102,17 @@ function Json.Decode(text)
         end
         while true do
             SkipSpace()
-            if text:sub(pos, pos) ~= '"' then Fail("expected a key") end
+            if text:sub(pos, pos) ~= '"' then Fail(L["expected a key"]) end
             local key = ParseString()
             SkipSpace()
-            if text:sub(pos, pos) ~= ":" then Fail("expected :") end
+            if text:sub(pos, pos) ~= ":" then Fail(L["expected :"]) end
             pos = pos + 1
             object[key] = ParseValue()
             SkipSpace()
             local char = text:sub(pos, pos)
             pos = pos + 1
             if char == "}" then return object end
-            if char ~= "," then Fail("expected , or }") end
+            if char ~= "," then Fail(L["expected , or }"]) end
         end
     end
 
@@ -125,13 +126,13 @@ function Json.Decode(text)
         if text:sub(pos, pos + 3) == "true" then pos = pos + 4 return true end
         if text:sub(pos, pos + 4) == "false" then pos = pos + 5 return false end
         if text:sub(pos, pos + 3) == "null" then pos = pos + 4 return nil end
-        Fail("unexpected character")
+        Fail(L["unexpected character"])
     end
 
     local ok, result = pcall(function()
         local value = ParseValue()
         SkipSpace()
-        if pos <= #text then Fail("extra text after the value") end
+        if pos <= #text then Fail(L["extra text after the value"]) end
         return value
     end)
     if ok then return result, nil end

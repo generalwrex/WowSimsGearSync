@@ -11,6 +11,11 @@
 
 Libs\MortarStack\MortarStack.xml
 Core\Init.lua
+Locales\deDE.lua
+Locales\esES.lua
+Locales\frFR.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
 Core\Json.lua
 Core\Encoding.lua
 Core\Items.lua

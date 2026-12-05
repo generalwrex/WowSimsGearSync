@@ -777,6 +777,6 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
-        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs version, /wsgs shop, /wsgs tour, /wsgs setup, /wsgs errors"], true)
+        ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs settings, /wsgs version, /wsgs shop, /wsgs tour, /wsgs setup, /wsgs errors"], true)
     end
 end

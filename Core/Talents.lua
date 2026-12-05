@@ -161,14 +161,23 @@ function Talents.Layout(talentString, classFile, otherString)
     if not trees then return nil, L["No talent trees for that class."] end
     local ranks, others = Split(talentString), otherString and Split(otherString)
     local getTexture = (C_Spell and C_Spell.GetSpellTexture) or GetSpellTexture
+    -- Talent names in the player's language come from the game (by spell); English from the sim's data otherwise.
+    local getName = (C_Spell and C_Spell.GetSpellName) or (GetSpellInfo and function(id) return (GetSpellInfo(id)) end)
+    local function SpellName(spellID, english)
+        if spellID and getName then
+            local ok, name = pcall(getName, spellID)
+            if ok and type(name) == "string" and name ~= "" then return name end
+        end
+        return english
+    end
     local layout = {}
     for treeIdx, data in ipairs(trees) do
-        local tree = { name = data.name, cells = {}, rows = 0, columns = 4 }
+        local tree = { name = L[data.name], cells = {}, rows = 0, columns = 4 }
         local digits, otherDigits = ranks[treeIdx] or "", others and (others[treeIdx] or "")
         for i, talent in ipairs(data.talents) do
             local spellID = talent[3] ~= 0 and talent[3] or nil
             table.insert(tree.cells, {
-                row = talent[1], column = talent[2], spellID = spellID, maxRank = talent[4], name = talent[5],
+                row = talent[1], column = talent[2], spellID = spellID, maxRank = talent[4], name = SpellName(spellID, talent[5]),
                 prereqRow = talent[6], prereqColumn = talent[7],
                 icon = (spellID and getTexture and getTexture(spellID)) or 134400,
                 rank = tonumber(digits:sub(i, i)) or 0,

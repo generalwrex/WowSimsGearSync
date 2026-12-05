@@ -46,7 +46,7 @@ end
 
 local function TreeName(class, tree)
     local trees = ns.TALENT_TREES and ns.TALENT_TREES[class or ""]
-    return trees and trees[tree] and trees[tree].name or "?"
+    return trees and trees[tree] and L[trees[tree].name] or "?"
 end
 
 ---"0/|cffffd10032|r/19": the split with the main tree in gold.

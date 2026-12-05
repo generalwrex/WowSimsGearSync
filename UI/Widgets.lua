@@ -237,6 +237,7 @@ function W.Check(parent, text, get, set)
     check:SetSize(24, 24)
     local label = W.Text(check, "GameFontHighlight", text)
     label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+    check.label = label
     check:SetScript("OnShow", function(self) self:SetChecked(get()) end)
     check:SetScript("OnClick", function(self) ns.Safely("setting", set, self:GetChecked() and true or false) end)
     return check
