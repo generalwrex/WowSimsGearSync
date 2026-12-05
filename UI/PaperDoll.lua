@@ -98,6 +98,9 @@ local function CreateSlot(doll, slotName)
             GameTooltip:SetHyperlink(self.hyperlink)
             local status = STATUS[self.where]
             if status then GameTooltip:AddLine(status[1], status[2], status[3], status[4]) end
+            if self.upgraded then
+                GameTooltip:AddLine(L["The upgraded version of the set's piece, so it counts."], 0.12, 1, 0, true)
+            end
         else
             GameTooltip:SetText(self.label)
             GameTooltip:AddLine(L["Nothing in this slot"], 0.6, 0.6, 0.6)
@@ -192,13 +195,14 @@ function ns.CreateDoll(parent)
             if row then
                 local link = row.link
                 slot.fullLink = link and link:find("|H") and link or nil
-                slot.hyperlink = link and (link:match("|H(item:[^|]+)|h") or link) or ("item:" .. row.id)
-                slot.where = row.where
-                slot.icon:SetTexture(ns.ItemIcon(row.id))
+                local id = row.haveId or row.id
+                slot.hyperlink = link and (link:match("|H(item:[^|]+)|h") or link) or ("item:" .. id)
+                slot.where, slot.upgraded = row.where, row.haveId ~= nil
+                slot.icon:SetTexture(ns.ItemIcon(id))
                 local missing = row.where == "missing"
                 slot.icon:SetDesaturated(missing)
                 if missing then slot.icon:SetVertexColor(1, 0.4, 0.4) else slot.icon:SetVertexColor(1, 1, 1) end
-                local color = not missing and ns.QualityColor(row.id)
+                local color = not missing and ns.QualityColor(id)
                 if color then
                     slot.border:SetVertexColor(color.r, color.g, color.b)
                     slot.border:Show()
@@ -208,7 +212,7 @@ function ns.CreateDoll(parent)
                 slot.bag:SetShown(row.where == "bags" or row.where == "bank")
                 if row.where == "bank" then slot.bag:SetVertexColor(0.4, 0.7, 1) else slot.bag:SetVertexColor(1, 1, 1) end
             else
-                slot.hyperlink, slot.fullLink, slot.where = nil, nil, nil
+                slot.hyperlink, slot.fullLink, slot.where, slot.upgraded = nil, nil, nil, nil
                 slot.icon:SetTexture(slot.emptyTexture)
                 slot.icon:SetDesaturated(false)
                 slot.icon:SetVertexColor(1, 1, 1)

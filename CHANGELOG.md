@@ -1,5 +1,9 @@
 # WoWSims Gear Sync
 
+## Unreleased: 0.5.2
+
+- Tier 0.5 pieces now count for the tier 0 ones they were upgraded from. If a set wants Magister's Belt and you have Sorcerer's Belt, it shows as yours instead of "Still need", and Equip puts it on. (Thanks Curnil.)
+
 ## 0.5.1
 
 - Sets you save from what you're wearing now remember your professions, and they're shared with the set.

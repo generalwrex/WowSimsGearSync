@@ -270,14 +270,16 @@ function Sets.EquipRows(rows, label, onDone)
             return
         end
         local row = queue[index]
+        -- haveId: the upgraded piece you have in place of the set's (tier 0.5 for tier 0).
+        local id = row.haveId or row.id
         ns.Safely("equip", function()
             local current = GetInventoryItemLink("player", row.slotId)
-            if current and ns.ItemId(current) == row.id then return end
+            if current and ns.ItemId(current) == id then return end
             ClearCursor()
             -- Find it again: earlier steps may have moved things around.
             local pick
             for _, bagItem in ipairs(ns.BagItems()) do
-                if not used[bagItem.key] and ns.ItemId(bagItem.link) == row.id then
+                if not used[bagItem.key] and ns.ItemId(bagItem.link) == id then
                     if bagItem.link == row.link then pick = bagItem break end
                     pick = pick or bagItem
                 end
@@ -288,7 +290,7 @@ function Sets.EquipRows(rows, label, onDone)
                 used[pick.key] = true
                 C_Container.PickupContainerItem(pick.bag, pick.slot)
                 EquipCursorItem(row.slotId)
-            elseif pairedLink and ns.ItemId(pairedLink) == row.id then
+            elseif pairedLink and ns.ItemId(pairedLink) == id then
                 PickupInventoryItem(paired)
                 EquipCursorItem(row.slotId)
             else
