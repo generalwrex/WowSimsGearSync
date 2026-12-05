@@ -53,7 +53,7 @@ local dpsContext -- { items, talents, token } of the set, to check a typed DPS a
 
 local function Save()
     if not onSave then return end
-    local name = strtrim(nameBox:GetText() or "")
+    local name = ns.CleanName(nameBox:GetText())
     if name == "" then
         ns.Print(L["Type a name first."], true)
         nameBox:SetFocus()
@@ -98,6 +98,20 @@ local function Create()
     nameBox:SetPoint("TOPLEFT", 26, -44)
     nameBox:SetScript("OnTabPressed", function() descEdit:SetFocus() end)
     nameBox:SetScript("OnEnterPressed", Save)
+    -- Names are shared with other players: letters, numbers, apostrophes and spaces only. Anything
+    -- else is dropped as you type (or paste), keeping the cursor where it was.
+    local nameRule = W.Text(frame, "GameFontDisableSmall", L["Letters, numbers, apostrophes and spaces only"])
+    nameRule:SetPoint("TOPRIGHT", -26, -32)
+    nameBox:SetScript("OnTextChanged", function(self, userInput)
+        if not userInput then return end
+        local text = self:GetText() or ""
+        local clean = ns.CleanName(text, true)
+        if clean == text then return end
+        local cursor = self.GetCursorPosition and self:GetCursorPosition() or #text
+        local before = ns.CleanName(text:sub(1, cursor), true)
+        self:SetText(clean)
+        if self.SetCursorPosition then self:SetCursorPosition(#before) end
+    end)
 
     local descLabel = W.Text(frame, "GameFontNormalSmall", L["Description (optional)"])
     descLabel:SetPoint("TOPLEFT", 20, -74)
