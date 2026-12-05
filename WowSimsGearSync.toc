@@ -42,3 +42,4 @@ UI\Tour.lua
 UI\Setup.lua
 UI\Minimap.lua
 UI\Main.lua
+Core\Usage.lua

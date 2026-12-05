@@ -65,10 +65,11 @@ end
 
 local function BuildSteps(holder)
     local list = {}
-    local function Step(build)
+    local function Step(build, key)
         local page = CreateFrame("Frame", nil, holder)
         page:SetAllPoints()
         page:Hide()
+        page.key = key
         build(page)
         table.insert(list, page)
     end
@@ -129,6 +130,23 @@ local function BuildSteps(holder)
             function() return ns.db.ahList ~= false end, function(value) ns.db.ahList = value end)
     end)
 
+    -- Usage stats: off unless the player says yes here (or later in Settings).
+    Step(function(page)
+        Text(page, "GameFontNormalLarge", L["Usage stats"], 0)
+        local _, y = Choice(page, L["Share anonymous usage stats"],
+            L["Helps me see which parts of Gear Sync people use, so the work goes where it matters. Off unless you tick it."], -30,
+            function() return ns.db.shareUsage == true end, function(value)
+                ns.db.shareUsage = value and true or false
+                ns.db.usageAsked = true
+            end)
+        local recorded = Text(page, "GameFontHighlightSmall", table.concat({
+            L["Recorded: which tabs and windows you open, which commands and buttons you use, which settings you changed, which part hit an error, and your class, faction, game language and Gear Sync version."],
+            L["Never recorded: names (yours, your sets', anyone's), realm, guild, set descriptions, comments, items, gold, where you are or who you share with."],
+            L["It goes out under a random ID that isn't tied to any character. Settings has a \"What's recorded\" button that shows everything, with your own counts."],
+        }, "\n\n"), y - 4)
+        recorded:SetJustifyH("LEFT")
+    end, "usage")
+
     if ns.Theme then
         Step(function(page)
             Text(page, "GameFontNormalLarge", L["Look"], 0)
@@ -161,6 +179,8 @@ end
 local function ShowStep(i)
     stepIndex = math.max(1, math.min(#steps, i))
     for n, page in ipairs(steps) do page:SetShown(n == stepIndex) end
+    -- Seeing the usage step counts as being asked (closing the setup before it asks next time).
+    if steps[stepIndex].key == "usage" then ns.db.usageAsked = true end
     back:SetEnabled(stepIndex > 1)
     nextButton:SetText(stepIndex == #steps and L["Done"] or L["Next"])
     stepText:SetText(L["Step %d of %d"]:format(stepIndex, #steps))
@@ -191,9 +211,14 @@ local function Create()
     end)
 end
 
----Open the setup on its first step.
-function ns.ShowSetup()
+---Open the setup on its first step, or on the step with that key ("usage").
+---@param key string|nil
+function ns.ShowSetup(key)
     if not frame then Create() end
     frame:Show()
-    ShowStep(1)
+    local index = 1
+    for i, page in ipairs(steps) do
+        if key and page.key == key then index = i end
+    end
+    ShowStep(index)
 end
