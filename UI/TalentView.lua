@@ -179,7 +179,7 @@ local function Create()
     learnButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     saveButton = W.Button(frame, L["Save as my build"], 130, function()
         local build = builds[index]
-        ns.EditSetWindow(L["Save this build as yours"], build.name, "", function(name, description, private)
+        ns.EditSetWindow(L["Save this build as yours"], ns.Builds.FreeName(build.name), "", function(name, description, private)
             if not ns.Builds.Save(name, build.talents, build.class, description, private) then return false end
         end, true)
     end)

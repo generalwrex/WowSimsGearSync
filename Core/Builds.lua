@@ -23,7 +23,8 @@ end
 ---Save a build (replacing one of the same name).
 ---@return string|nil name
 function Builds.Save(name, talents, class, description, private)
-    name = name and strtrim(name) or ""
+    -- Letters, numbers, apostrophes and spaces only (they're shared with other players).
+    name = ns.CleanName(name)
     if name == "" then
         ns.Print(L["Type a name for the build first."], true)
         return nil
@@ -52,6 +53,39 @@ function Builds.Delete(name)
     Builds.All()[name] = nil
     ns.Print(L["Deleted the build \"%s\"."]:format(name))
     if ns.Share then ns.Share.BuildRemoved(build) end
+end
+
+---Builds named before the name rule get clean names, once per character (see Sets.CleanOldNames).
+function Builds.CleanOldNames()
+    local all = Builds.All()
+    local renames = {}
+    for name in pairs(all) do
+        if ns.CleanName(name) ~= name then renames[#renames + 1] = name end
+    end
+    table.sort(renames)
+    for _, old in ipairs(renames) do
+        local build = all[old]
+        all[old] = nil
+        local new = ns.FreeNameIn(all, old, L["Talent build"])
+        all[new] = build
+        build.rev = time()
+        if ns.Share then ns.Share.BuildChanged(new) end
+    end
+    return #renames
+end
+
+-- Old names get cleaned once this character is in the world (the Equipment Manager is ready then).
+ns.On("PLAYER_LOGIN", function()
+    local sets = ns.Sets.CleanOldNames()
+    local builds = Builds.CleanOldNames()
+    if sets + builds > 0 then
+        ns.Print(L["Renamed %d gear set(s) and %d build(s): names can only have letters, numbers, apostrophes and spaces now."]:format(sets, builds), true)
+    end
+end)
+
+---A build name that isn't taken yet.
+function Builds.FreeName(name)
+    return ns.FreeNameIn(Builds.All(), name, L["Talent build"])
 end
 
 ---Keep a build to yourself (true) or share it when sharing is on (false).

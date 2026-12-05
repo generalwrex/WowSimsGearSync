@@ -34,7 +34,8 @@ function Sets.Names()
 end
 
 local function CleanName(name)
-    name = name and strtrim(name) or ""
+    -- Letters, numbers, apostrophes and spaces only (they're shared with other players).
+    name = ns.CleanName(name)
     if name == "" then
         ns.Print(L["Type a name for the set first."], true)
         return nil
@@ -191,14 +192,50 @@ function Sets.Edit(old, new, description, private)
     return new
 end
 
----A name that isn't taken yet: "Name", else "Name (2)", "Name (3)"...
-function Sets.FreeName(name)
-    local all, free, n = Sets.All(), name, 1
-    while all[free] do
+---A clean name that isn't taken yet in `list`: "Name", else "Name 2", "Name 3"...
+---@param list table name -> anything
+---@param name string|nil
+---@param fallback string used when nothing of the name is left after cleaning
+function ns.FreeNameIn(list, name, fallback)
+    name = ns.CleanName(name)
+    if name == "" then name = ns.CleanName(fallback) end
+    local free, n = name, 1
+    while list[free] do
         n = n + 1
-        free = ("%s (%d)"):format(name, n)
+        local suffix = " " .. n
+        -- Room for the number: shorten long names (a cut letter's leftover bytes get cleaned away).
+        local base = name
+        if #base + #suffix > ns.NAME_MAX then base = ns.CleanName(base:sub(1, ns.NAME_MAX - #suffix)) end
+        free = base .. suffix
     end
     return free
+end
+
+---A name that isn't taken yet: "Name", else "Name 2", "Name 3"...
+function Sets.FreeName(name)
+    return ns.FreeNameIn(Sets.All(), name, L["Gear set"])
+end
+
+---Give names from before the name rule (anything but letters, numbers, apostrophes and spaces)
+---clean ones, once per character. Two that clean to the same name: the second gets a number.
+function Sets.CleanOldNames()
+    local all = Sets.All()
+    local renames = {}
+    for name in pairs(all) do
+        if ns.CleanName(name) ~= name then renames[#renames + 1] = name end
+    end
+    table.sort(renames)
+    for _, old in ipairs(renames) do
+        local set = all[old]
+        all[old] = nil
+        local new = ns.FreeNameIn(all, old, L["Gear set"])
+        all[new] = set
+        if ns.EM then ns.Quietly("equipment set", ns.EM.Rename, old, new) end
+        if ns.db.shopSet == old then ns.db.shopSet = new end
+        if ns.Share then ns.Share.SetChanged(new) end
+    end
+    if #renames > 0 then ListsChanged() end
+    return #renames
 end
 
 ---Where each item of a set is now.

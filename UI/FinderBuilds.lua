@@ -511,10 +511,11 @@ function ns.CreateBuildsPane(page, size, top)
         local group = Current()
         if not group then return end
         local from = group.owners[1]
-        ns.EditSetWindow(L["Save this build as yours"], group.name, group.description or (from and L["From %s"]:format(from)) or "",
+        ns.EditSetWindow(L["Save this build as yours"], ns.Builds.FreeName(group.name), group.description or (from and L["From %s"]:format(from)) or "",
             function(name, description, private)
-                if not ns.Builds.Save(name, group.talents, group.class, description, private) then return false end
-                selected = "mine:" .. name
+                local saved = ns.Builds.Save(name, group.talents, group.class, description, private)
+                if not saved then return false end
+                selected = "mine:" .. saved
                 pane.Refresh()
             end, true)
     end)

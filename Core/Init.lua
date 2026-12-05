@@ -76,6 +76,67 @@ function ns.Quietly(label, fn, ...)
     return ok
 end
 
+-- Names (sets and builds) ---------------------------------------------------------------------------
+
+ns.NAME_MAX = 40 -- letters, not bytes
+
+---Is this Unicode code point a letter we keep? Accented Latin, Greek, Cyrillic, Chinese, Korean, Japanese.
+local function IsLetter(cp)
+    return (cp >= 0xC0 and cp <= 0x24F and cp ~= 0xD7 and cp ~= 0xF7)   -- Latin-1 letters, Latin Extended A/B
+        or (cp >= 0x370 and cp <= 0x3FF and cp ~= 0x37E and cp ~= 0x387) -- Greek
+        or (cp >= 0x400 and cp <= 0x4FF)                                  -- Cyrillic
+        or (cp >= 0x3041 and cp <= 0x30FF and cp ~= 0x30FB)               -- Hiragana, Katakana
+        or (cp >= 0x3400 and cp <= 0x4DBF) or (cp >= 0x4E00 and cp <= 0x9FFF) -- Chinese
+        or (cp >= 0xAC00 and cp <= 0xD7A3)                                -- Korean
+end
+
+---A set or build name with only letters, numbers, apostrophes and spaces. Curly apostrophes become
+---straight ones; anything else (symbols, punctuation, color codes, emoji) is dropped.
+---@param text string|nil
+---@param typing boolean|nil true while the player types: keeps spaces at the ends and doubled ones
+---@return string cleaned (may be "")
+function ns.CleanName(text, typing)
+    -- The game's escape codes go whole (colors, textures, atlases); a link keeps only its text.
+    text = tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+        :gsub("|H.-|h(.-)|h", "%1"):gsub("|n", " ")
+    local out, letters, i, n = {}, 0, 1, #text
+    while i <= n and letters < ns.NAME_MAX do
+        local b = text:byte(i)
+        local size, cp = 1, b
+        if b >= 0xF0 then size = 4 elseif b >= 0xE0 then size = 3 elseif b >= 0xC0 then size = 2 end
+        if size > 1 then
+            local bytes = { text:byte(i, i + size - 1) }
+            local ok = #bytes == size
+            for k = 2, size do if ok and (bytes[k] < 0x80 or bytes[k] > 0xBF) then ok = false end end
+            if ok then
+                cp = b % (size == 2 and 0x20 or size == 3 and 0x10 or 0x08)
+                for k = 2, size do cp = cp * 64 + bytes[k] % 64 end
+            else
+                size, cp = 1, -1
+            end
+        elseif b >= 0x80 then
+            cp = -1 -- a stray continuation byte
+        end
+        local keep
+        if cp == 0x2018 or cp == 0x2019 or cp == 0x60 or cp == 0xB4 then
+            keep = "'"
+        elseif cp >= 0 and cp < 0x80 then
+            local c = string.char(cp)
+            if c:match("[%w' ]") then keep = c end
+        elseif cp > 0 and IsLetter(cp) then
+            keep = text:sub(i, i + size - 1)
+        end
+        if keep then
+            out[#out + 1] = keep
+            letters = letters + 1
+        end
+        i = i + size
+    end
+    local result = table.concat(out)
+    if not typing then result = strtrim((result:gsub(" +", " "))) end
+    return result
+end
+
 ---"First Surname" for the logged in character (Forever names have a surname).
 ---@return string
 function ns.PlayerFullName()

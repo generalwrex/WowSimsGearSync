@@ -414,7 +414,9 @@ local function OnSetHeader(sender, f)
         set = { rev = rev, items = {} }
         owner.sets[id] = set
     end
-    set.name, set.class, set.level, set.count = Clean(name, 48), class, level, count
+    -- Names: letters, numbers, apostrophes and spaces only, even from older copies that allowed more.
+    local cleanName = ns.CleanName(name)
+    set.name, set.class, set.level, set.count = cleanName ~= "" and cleanName or L["Gear set"], class, level, count
     set.talents = talents ~= "" and talents:match("^[%d%-]+$") and talents:sub(1, 80) or nil
     -- Race and sex, so the models show the sharer's character (older copies don't send them).
     local race, sex = tonumber(f[9]), tonumber(f[10])
@@ -493,7 +495,8 @@ local function OnBuild(sender, f)
     local build = owner.builds[id]
     if build and (build.rev or 0) > rev then return end
     if not build or build.rev ~= rev then build = { rev = rev } end
-    build.class, build.talents, build.name = class, talents:sub(1, 80), Clean(name, 48)
+    local cleanName = ns.CleanName(name)
+    build.class, build.talents, build.name = class, talents:sub(1, 80), cleanName ~= "" and cleanName or L["Talent build"]
     owner.builds[id] = build
     if Count(owner.builds) > MAX_BUILDS then
         local oldestId, oldestRev
@@ -614,7 +617,9 @@ local function OnLinkItems(sender, f, source)
     local plan = { class = CLASSES[header[2] or ""] and header[2] or nil,
         talents = (header[3] or ""):match("^[%d%-]+$") and header[3] ~= "" and header[3] or nil }
     if ns.ShowImported then
-        ns.ShowImported({ items = items, name = L["%s's %s"]:format(ns.ShortName(sender), name), plan = plan,
+        local cleanName = ns.CleanName(name)
+        if cleanName == "" then cleanName = L["Gear set"] end
+        ns.ShowImported({ items = items, name = L["%s's %s"]:format(ns.ShortName(sender), cleanName), plan = plan,
             description = header[5] ~= "" and header[5] or nil })
     end
 end

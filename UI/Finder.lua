@@ -443,10 +443,11 @@ function ns.CreateFinderPage(frame, size)
                 end, true, { value = current.dps and current.dps.value, fight = current.dps and current.dps.fight, items = current.items,
                     talents = current.talents, token = current.token })
         else
-            ns.EditSetWindow(L["Save this build as yours"], current.name, current.description or L["From %s"]:format(ns.ShortName(current.owner)),
+            ns.EditSetWindow(L["Save this build as yours"], ns.Builds.FreeName(current.name), current.description or L["From %s"]:format(ns.ShortName(current.owner)),
                 function(name, description, private)
-                    if not ns.Builds.Save(name, current.talents, current.class, description, private) then return false end
-                    mode, selectedKey = "builds", L["You"] .. "\t" .. name
+                    local saved = ns.Builds.Save(name, current.talents, current.class, description, private)
+                    if not saved then return false end
+                    mode, selectedKey = "builds", L["You"] .. "\t" .. saved
                     page.Refresh()
                 end, true)
         end
