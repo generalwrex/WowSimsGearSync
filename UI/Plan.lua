@@ -26,8 +26,10 @@ local function ProfessionsText(plan)
     if not plan.professions or #plan.professions == 0 then return nil end
     local have = ns.Plan.MyProfessions()
     local parts, missing = {}, false
-    for _, name in ipairs(plan.professions) do
-        if next(have) and not have[name:lower()] then
+    for _, english in ipairs(plan.professions) do
+        -- The sim names professions in English; the game gives yours in your language.
+        local name = L[english]
+        if next(have) and not have[name:lower()] and not have[english:lower()] then
             table.insert(parts, "|cffff8040" .. name .. "|r")
             missing = true
         else
@@ -55,7 +57,7 @@ local function Fill()
     frame:SetTitle(L["Plan for \"%s\""]:format(current.name))
     local classLine
     if plan.class then
-        local name = ns.Plan.ClassName(plan.class) .. (plan.race and (" (" .. plan.race .. ")") or "")
+        local name = ns.Plan.ClassName(plan.class) .. (plan.race and (" (" .. L[plan.race] .. ")") or "")
         if ns.Plan.OtherClass(plan) then
             classLine = "|cffff4040" .. L["This plan is for a %s; you're a %s."]:format(ns.Plan.ClassName(plan.class),
                 ns.Plan.ClassName(select(2, UnitClass("player")))) .. "|r"

@@ -285,7 +285,8 @@ function ns.CreateFinderPage(frame, size)
         ns.db.finderShowMine = value
         page.Refresh()
     end)
-    showMine:SetPoint("TOPLEFT", 516, -29)
+    -- Right after the DPS one's label, so a longer translation pushes it along instead of overlapping.
+    showMine:SetPoint("LEFT", dpsOnly.label, "RIGHT", 14, 0)
 
     local list = W.List(page, leftW, height + TOP - 50, function(label)
         local entry = labels[label]

@@ -18,6 +18,14 @@ ns.Plan = Plan
 
 local CLASSES = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
 
+-- Words the sim sends in English that show up in game: professions and races. Shown as L[word];
+-- listed here so every language file has them (the locale check reads this list).
+ns.SIM_WORDS = {
+    "Alchemy", "Blacksmithing", "Enchanting", "Engineering", "Herbalism", "Leatherworking", "Mining", "Skinning",
+    "Tailoring", "Cooking", "First Aid", "Fishing",
+    "Human", "Dwarf", "Night Elf", "Gnome", "Orc", "Undead", "Tauren", "Troll",
+}
+
 ---Class from the sim's names: "ClassMage", "SpecBalanceDruid", "mage" -> "MAGE".
 function Plan.ClassFrom(value)
     if type(value) ~= "string" then return nil end

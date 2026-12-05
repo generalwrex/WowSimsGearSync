@@ -6,6 +6,7 @@
 - Set and build names can only have letters, numbers, apostrophes and spaces now (accented letters are fine). Anything else drops out as you type. Old names get cleaned up once when you log in, and names shared by older copies get cleaned when they arrive.
 - The About page says it plainly now: no stat weights, gear scores or upgrade picks, ever. Gear Sync only shows what the sim gave you. A few of you asked.
 - Anonymous usage stats, only if you say yes (asked once in the setup, or Settings > Share anonymous usage stats). It counts which tabs, buttons and settings get used so I know what to work on. No names, realms, guilds, set names, items or chat, ever, under a random ID that isn't tied to any character. Settings > What's recorded shows all of it, with your own counts.
+- Gear Sync speaks German, French, Spanish and Chinese (simplified and traditional) now: every button, label, tooltip and message. Talent names come from the game itself, in your language. If a translation reads wrong, tell me on GitHub.
 
 ## 0.5.1
 
