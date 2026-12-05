@@ -503,57 +503,59 @@ local function CreateSettingsPage(page)
     -- About, on the right.
     local x = COL_W + 16
     local aboutW = PAGE_W - x
-    Header(L["About"], x, 0)
-    local versionLine = W.Text(page, "GameFontHighlight")
-    versionLine:SetPoint("TOPLEFT", x, -18)
-    versionLine:SetWidth(aboutW)
-    local newerLine = W.Text(page, "GameFontHighlightSmall")
-    newerLine:SetPoint("TOPLEFT", x, -34)
-    newerLine:SetWidth(aboutW)
-    local about = W.Text(page, "GameFontDisableSmall",
-        L["Saves and equips gear sets, brings what you planned on wowsims.com into the game (gear, talents, consumables), and shares sets and builds with other players. Finding upgrades stays on the site."])
-    about:SetPoint("TOPLEFT", x, -50)
-    about:SetWidth(aboutW)
-    local exporterLine = W.Text(page, "GameFontHighlightSmall")
-    exporterLine:SetPoint("TOPLEFT", x, -100)
-    exporterLine:SetWidth(aboutW)
+    -- Every piece sits under the one before, so longer translations push the rest down instead of
+    -- overlapping it.
+    local last = Header(L["About"], x, 0)
+    local function Below(widget, gap)
+        widget:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -(gap or 4))
+        last = widget
+        return widget
+    end
+    local function Line(font, text, gap)
+        local line = W.Text(page, font, text)
+        line:SetWidth(aboutW)
+        line:SetJustifyH("LEFT")
+        return Below(line, gap)
+    end
+    local versionLine = Line("GameFontHighlight", nil, 0)
+    local newerLine = Line("GameFontHighlightSmall", nil, 2)
+    Line("GameFontDisableSmall",
+        L["Saves and equips gear sets, brings what you planned on wowsims.com into the game (gear, talents, consumables), and shares sets and builds with other players."], 4)
+    -- People keep asking: no stat weights or upgrade finding, ever. The sim does the math.
+    Line("GameFontHighlightSmall",
+        "|cffffd100" .. L["No stat weights, gear scores or upgrade picks, ever. Gear Sync only shows what the sim on wowsims.com gave you."] .. "|r", 6)
+    local exporterLine = Line("GameFontHighlightSmall", nil, 6)
 
-    Header(L["Links"], x, -124)
-    local linkY = -142
+    Below(Header(L["Links"], x, 0), 10)
     for _, link in ipairs(LINKS) do
         local button = CreateFrame("Button", nil, page)
         button:SetSize(aboutW, 16)
-        button:SetPoint("TOPLEFT", x, linkY)
         local text = W.Text(button, "GameFontHighlightSmall", "|cff00ccff" .. link[1] .. "|r")
         text:SetPoint("LEFT", 0, 0)
         button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
         button:SetScript("OnClick", function() W.ShowText(link[1], link[2]) end)
-        linkY = linkY - 18
+        Below(button, 2)
     end
-    local linkHint = W.Text(page, "GameFontDisableSmall",
-        L["Click a link to copy it. Gear Sync isn't made by the WoWSims team: for help, ask on GitHub or CurseForge, not the WoWSims Discord."])
-    linkHint:SetPoint("TOPLEFT", x, linkY - 2)
-    linkHint:SetWidth(aboutW)
-    linkY = linkY - 24
+    Line("GameFontDisableSmall",
+        L["Click a link to copy it. Gear Sync isn't made by the WoWSims team: for help, ask on GitHub or CurseForge, not the WoWSims Discord."], 2)
 
-    Header(L["Commands"], x, linkY - 24)
+    Below(Header(L["Commands"], x, 0), 10)
     local commands = W.Text(page, "GameFontHighlightSmall", table.concat({
         "|cffffd100/wsgs|r  " .. L["open this window"],
         "|cffffd100/wsgs save <name>|r  " .. L["save what you wear"],
         "|cffffd100/wsgs equip <name>|r  " .. L["put a set on"],
-        "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r",
+        "|cffffd100/wsgs import|r, |cffffd100finder|r, |cffffd100inspect|r, |cffffd100settings|r",
         "|cffffd100/wsgs tour|r, |cffffd100setup|r  " .. L["replay the tour or the setup"],
         "|cffffd100/wsgs shop|r  " .. L["Auction House shopping list"],
         "|cffffd100/wsgs version|r  " .. L["who has which Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
     }, "\n"))
-    commands:SetPoint("TOPLEFT", x, linkY - 42)
     commands:SetWidth(aboutW)
+    commands:SetJustifyH("LEFT")
+    Below(commands, 4)
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local author = getMeta and getMeta(ADDON, "Author")
-    local credits = W.Text(page, "GameFontDisableSmall", L["Made by %s"]:format(author or "generalwrex"))
-    credits:SetPoint("TOPLEFT", x, linkY - 156)
-    credits:SetWidth(aboutW)
+    Line("GameFontDisableSmall", L["Made by %s"]:format(author or "generalwrex"), 8)
 
     function page.Refresh()
         versionLine:SetText(L["WoWSims Gear Sync %s"]:format(ns.VERSION))

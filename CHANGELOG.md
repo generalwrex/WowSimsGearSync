@@ -4,6 +4,7 @@
 
 - Tier 0.5 pieces now count for the tier 0 ones they were upgraded from. If a set wants Magister's Belt and you have Sorcerer's Belt, it shows as yours instead of "Still need", and Equip puts it on. (Thanks Curnil.)
 - Set and build names can only have letters, numbers, apostrophes and spaces now (accented letters are fine). Anything else drops out as you type. Old names get cleaned up once when you log in, and names shared by older copies get cleaned when they arrive.
+- The About page says it plainly now: no stat weights, gear scores or upgrade picks, ever. Gear Sync only shows what the sim gave you. A few of you asked.
 
 ## 0.5.1
 
