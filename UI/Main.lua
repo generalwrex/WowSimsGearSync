@@ -419,6 +419,7 @@ end
 
 local LINKS = {
     { L["The simulator"], "https://www.wowsims.com/forever/" },
+    { L["Help and chat (Mortarworks Discord)"], ns.DISCORD },
     { L["Help and bugs (GitHub)"], "https://github.com/generalwrex/WowSimsGearSync/issues" },
     { L["Comments (CurseForge)"], "https://www.curseforge.com/wow/addons/wowsims-gear-sync" },
 }
@@ -553,7 +554,7 @@ local function CreateSettingsPage(page)
         Below(button, 2)
     end
     Line("GameFontDisableSmall",
-        L["Click a link to copy it. Gear Sync isn't made by the WoWSims team: for help, ask on GitHub or CurseForge, not the WoWSims Discord."], 2)
+        L["Click a link to copy it. Gear Sync isn't made by the WoWSims team: for help, ask in the Mortarworks Discord, on GitHub or on CurseForge, not in the WoWSims Discord."], 2)
 
     Below(Header(L["Commands"], x, 0), 10)
     local commands = W.Text(page, "GameFontHighlightSmall", table.concat({
@@ -565,6 +566,7 @@ local function CreateSettingsPage(page)
         "|cffffd100/wsgs shop|r  " .. L["Auction House shopping list"],
         "|cffffd100/wsgs version|r  " .. L["who has which Gear Sync"],
         "|cffffd100/wsgs errors|r  " .. L["show saved errors"],
+        "|cffffd100/wsgs discord|r  " .. L["help and chat on Discord"],
     }, "\n"))
     commands:SetWidth(aboutW)
     commands:SetJustifyH("LEFT")
@@ -773,10 +775,13 @@ SlashCmdList.WOWSIMSGEARSYNC = function(msg)
     elseif command == "save" and rest ~= "" then
         Sets.SaveWorn(rest)
         Refresh()
+    elseif command == "discord" then
+        W.ShowText(L["Help and chat (Mortarworks Discord)"], ns.DISCORD)
     elseif command == "errors" then
         if #ns.db.errors == 0 then ns.Print(L["No errors saved."], true) end
         for _, line in ipairs(ns.db.errors) do ns.Print(line, true) end
     else
         ns.Print(L["/wsgs opens the window. Also: /wsgs save <name>, /wsgs equip <name>, /wsgs unequip [name], /wsgs import, /wsgs finder, /wsgs inspect, /wsgs settings, /wsgs version, /wsgs shop, /wsgs tour, /wsgs setup, /wsgs errors"], true)
+        ns.Print(L["Help and chat on Discord: %s (/wsgs discord to copy it)"]:format(ns.DISCORD), true)
     end
 end

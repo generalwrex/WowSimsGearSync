@@ -52,7 +52,7 @@ Off unless you say yes (the setup asks once, or Settings > Share anonymous usage
 
 ## Commands
 
-`/wsgs` (or `/wowsimsgearsync`) opens it. Also `/wsgs save <name>`, `/wsgs equip <name>`, `/wsgs unequip [name]`, `/wsgs import`, `/wsgs finder`, `/wsgs inspect`, `/wsgs settings`, `/wsgs shop`, `/wsgs version`, `/wsgs setup`, `/wsgs tour`, `/wsgs errors`.
+`/wsgs` (or `/wowsimsgearsync`) opens it. Also `/wsgs save <name>`, `/wsgs equip <name>`, `/wsgs unequip [name]`, `/wsgs import`, `/wsgs finder`, `/wsgs inspect`, `/wsgs settings`, `/wsgs shop`, `/wsgs version`, `/wsgs setup`, `/wsgs tour`, `/wsgs discord`, `/wsgs errors`.
 
 No other addons needed. The WowSims Exporter is optional.
 
@@ -62,4 +62,6 @@ German, French, Spanish and Chinese are in `Locales\`. If something reads wrong,
 
 ## Help and bugs
 
-Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Open an [issue here on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues) or leave a comment on [CurseForge](https://www.curseforge.com/wow/addons/wowsims-gear-sync). `/wsgs errors` shows what went wrong, paste that in.
+Help and chat: the [Mortarworks Discord](https://discord.gg/FcyJtQF74K), where each of my addons has its own help and bugs channels. I'm generalwrex (Natop in game).
+
+Gear Sync isn't made by the WoWSims team, so please don't ask about it in the WoWSims Discord. Bugs can also go in an [issue here on GitHub](https://github.com/generalwrex/WowSimsGearSync/issues) or a comment on [CurseForge](https://www.curseforge.com/wow/addons/wowsims-gear-sync). `/wsgs errors` shows what went wrong, paste that in.
