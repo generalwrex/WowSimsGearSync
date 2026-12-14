@@ -45,6 +45,11 @@ function ns.ExportItems(items, label, info)
         return
     end
     if type(exporter.ExportGear) == "function" then
+        if info and info.professions then
+            -- With none left, the export keeps the professions it has.
+            local professions = ns.Plan.SimProfessions(info.professions)
+            info.professions = #professions > 0 and professions or nil
+        end
         if exporter:ExportGear(items, info) == false then
             ns.Print(L["The WowSims Exporter doesn't support your class yet."], true)
         end
