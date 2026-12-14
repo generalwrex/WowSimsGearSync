@@ -26,6 +26,49 @@ ns.SIM_WORDS = {
     "Human", "Dwarf", "Night Elf", "Gnome", "Orc", "Undead", "Tauren", "Troll",
 }
 
+-- Professions by skill line, under the English names the sim and the WowSims Exporter read. The game
+-- shows them in your language, and wowsims.com rejects an import over a name it can't read.
+local PROFESSIONS = {
+    [171] = "Alchemy", [164] = "Blacksmithing", [333] = "Enchanting", [202] = "Engineering", [182] = "Herbalism",
+    [165] = "Leatherworking", [186] = "Mining", [393] = "Skinning", [197] = "Tailoring",
+    [185] = "Cooking", [129] = "First Aid", [356] = "Fishing",
+}
+-- Secondary skills: kept on sets, but the sim has no use for them.
+local SECONDARY = { Cooking = true, ["First Aid"] = true, Fishing = true }
+
+---A profession's English name, from its English name or the one the game shows in your language.
+---Nil for anything else.
+function Plan.EnglishProfession(name)
+    if type(name) ~= "string" or name == "" then return nil end
+    local displayName = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillDisplayName
+    for skillLine, english in pairs(PROFESSIONS) do
+        if name == english or (displayName and name == displayName(skillLine)) then return english end
+    end
+end
+
+---The English name and the level of the profession at a GetProfessions() index, or nil.
+function Plan.ProfessionAt(index)
+    if not (index and GetProfessionInfo) then return nil end
+    local ok, name, _, level, _, _, _, skillLine = pcall(GetProfessionInfo, index)
+    if not ok then return nil end
+    local english = PROFESSIONS[skillLine] or Plan.EnglishProfession(name)
+    if english then return english, tonumber(level) or 0 end
+end
+
+---The professions of a list the sim reads, in English: names, or { name, level } entries. Sets
+---saved before their names were kept in English hold the names the game showed.
+function Plan.SimProfessions(list)
+    local out = {}
+    for _, profession in ipairs(type(list) == "table" and list or {}) do
+        local isEntry = type(profession) == "table"
+        local english = Plan.EnglishProfession(isEntry and profession.name or profession)
+        if english and not SECONDARY[english] then
+            out[#out + 1] = isEntry and { name = english, level = profession.level } or english
+        end
+    end
+    return out
+end
+
 ---Class from the sim's names: "ClassMage", "SpecBalanceDruid", "mage" -> "MAGE".
 function Plan.ClassFrom(value)
     if type(value) ~= "string" then return nil end
@@ -150,7 +193,7 @@ function Plan.Mine()
     if GetProfessions and GetProfessionInfo then
         local first, second = GetProfessions()
         for _, index in ipairs({ first, second }) do
-            local name = index and GetProfessionInfo(index)
+            local name = Plan.ProfessionAt(index)
             if name then table.insert(professions, name) end
         end
     end
